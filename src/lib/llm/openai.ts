@@ -5,7 +5,6 @@
 import { ErrorLLM, PREFIJO_PISTA, type PeticionJSON, type ProveedorLLM, type Transcriptor } from "./contrato";
 
 const BASE = "https://api.openai.com/v1";
-const MODELO_CHAT = "gpt-5-mini";
 const MODELO_VOZ = "whisper-1";
 // Whisper corta el prompt a 224 tokens; con los nombres más probables basta.
 const MAX_PISTA = 700;
@@ -55,7 +54,7 @@ export class TranscriptorOpenAI implements Transcriptor {
 
 export class AdaptadorOpenAI implements ProveedorLLM {
   readonly nombre = "openai" as const;
-  constructor(private apiKey: string) {}
+  constructor(private apiKey: string, private modelo: string) {}
 
   async extraerJSON({ sistema, usuario, esquema, nombre }: PeticionJSON): Promise<unknown> {
     let respuesta: Response;
@@ -64,7 +63,7 @@ export class AdaptadorOpenAI implements ProveedorLLM {
         method: "POST",
         headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: MODELO_CHAT,
+          model: this.modelo,
           // Separar unas líneas no necesita razonar: menos espera.
           reasoning_effort: "low",
           messages: [

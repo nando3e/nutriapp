@@ -1,13 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ErrorLLM, type PeticionJSON, type ProveedorLLM } from "./contrato";
 
-const MODELO = "claude-opus-5-5";
+// Haiku 5.5 no tiene fallback en servidor: con él, el parámetro sobra.
+const CON_FALLBACK = new Set(["claude-opus-5-5", "claude-sonnet-5-5"]);
 
 export class AdaptadorAnthropic implements ProveedorLLM {
   readonly nombre = "anthropic" as const;
   private cliente: Anthropic;
 
-  constructor(apiKey: string) {
+  constructor(apiKey: string, private modelo: string) {
     this.cliente = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 1 });
   }
 
@@ -15,11 +16,12 @@ export class AdaptadorAnthropic implements ProveedorLLM {
     let respuesta: Anthropic.Beta.BetaMessage;
     try {
       respuesta = await this.cliente.beta.messages.create({
-        model: MODELO,
+        model: this.modelo,
         max_tokens: 4000,
         // Si el modelo rechaza la petición, la API la repite en otro modelo.
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        ...(CON_FALLBACK.has(this.modelo)
+          ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+          : {}),
         // Extraer cuatro campos de una frase no necesita pensar mucho.
         output_config: { effort: "low", format: { type: "json_schema", schema: esquema } },
         system: sistema,

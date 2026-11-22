@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
 import { db } from "@/db";
-import { foods } from "@/db/schema";
+import { foods, userPreferencias } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { clavesDescifradas, estadoDeClaves } from "@/lib/claves";
 import { crearProveedor, crearTranscriptor } from "@/lib/llm/fabrica";
@@ -25,9 +25,14 @@ export async function POST(req: Request) {
   const userId = session.user.id;
 
   const claves = await clavesDescifradas(userId);
+  const [preferencias] = await db
+    .select({ modeloVoz: userPreferencias.modeloVoz })
+    .from(userPreferencias)
+    .where(eq(userPreferencias.userId, userId))
+    .limit(1);
   const transcriptor = crearTranscriptor(claves);
-  const proveedor = crearProveedor(claves);
-  if (!transcriptor || !proveedor) {
+  const elegido = crearProveedor(claves, preferencias?.modeloVoz ?? null);
+  if (!transcriptor || !elegido) {
     const estado = await estadoDeClaves(userId);
     const openai = estado.find((e) => e.proveedor === "openai");
     const error =
@@ -75,9 +80,9 @@ export async function POST(req: Request) {
       alimentos,
       comidaActual,
       transcriptor,
-      proveedor,
+      proveedor: elegido.proveedor,
     });
-    return NextResponse.json(resultado);
+    return NextResponse.json({ ...resultado, modelo: elegido.modelo });
   } catch (e) {
     if (e instanceof ErrorLLM) {
       return NextResponse.json({ error: e.message }, { status: 502 });

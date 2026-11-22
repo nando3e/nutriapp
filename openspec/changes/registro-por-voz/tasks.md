@@ -36,11 +36,17 @@
 - [x] 6.5 Modal: mapa con los candidatos del servidor, try/finally, no pisar cantidad editada, avisos ámbar
 - [ ] 6.6 Probar en móvil real (iPhone Safari y Android Chrome) con claves de verdad: dictado, modal, aceptar — lo hace Fernando tras el despliegue
 
+## 7. Modelo elegible (petición de Fernando tras desplegar)
+
+- [x] 7.1 Dominio `modelos.ts`: lista, Haiku por defecto y respaldo sin clave; tests
+- [x] 7.2 Tabla `user_preferencias` (0103) y `/api/preferencias` GET/PUT; adaptadores reciben el modelo; Haiku sin `fallbacks`
+- [x] 7.3 Desplegable en Perfil junto a las claves; la voz usa el modelo elegido
+
 ## Revisor — descartado
 
-- Modelo `claude-haiku-5-5` en lugar de `claude-opus-5-5`: se deja Opus a esfuerzo bajo; bajar de modelo por coste lo decide Fernando.
+- Modelo `claude-haiku-5-5` en lugar de `claude-opus-5-5`: lo decidió Fernando → hecho en la sección 7 (Haiku por defecto, elegible).
 - `raiz` con «tomates» → «tomat»: sigue ganando «Tomate» por prefijo; no compensa la complejidad.
 - AAD en GCM (mover cifrados entre filas): exige acceso de escritura a la BD, que ya da todo.
 - Validación de `foodId` propio y cantidad > 0 en `/api/food-logs`: es previo a este change; va a IDEAS.md.
 
-Siguiente: task 6.6 — probar en móvil con claves reales; todo lo demás hecho, desplegado y revisado.
+Siguiente: task 6.6 — probar en móvil con claves reales (y el desplegable de modelo); todo lo demás hecho y desplegado.

@@ -100,13 +100,20 @@ el día que se está viendo. Descartar SHALL cerrar sin escribir.
 - **WHEN** el usuario pulsa Descartar
 - **THEN** no se crea ningún registro
 
-### Requirement: Proveedor de interpretación
-La interpretación del texto SHALL hacerse con Anthropic si el usuario tiene
-clave de Anthropic y con OpenAI en caso contrario. Si la respuesta del modelo
-no cumple el formato esperado, el sistema SHALL mostrar un error y MUST NOT
-inventar filas.
+### Requirement: Modelo de interpretación elegible
+El usuario SHALL poder elegir en Perfil, con un desplegable, qué modelo
+interpreta sus dictados: Claude Haiku 5.5 (por defecto), Claude Sonnet 5.5,
+Claude Opus 5.5 u OpenAI GPT-5 mini. Si no tiene clave del proveedor del
+modelo elegido, SHALL usarse Claude Haiku 5.5 si tiene clave de Anthropic y
+GPT-5 mini si solo tiene la de OpenAI. Si la respuesta del modelo no cumple el
+formato esperado, el sistema SHALL mostrar un error y MUST NOT inventar filas.
 
-#### Scenario: Solo clave de OpenAI
-- **WHEN** el usuario solo tiene clave de OpenAI y dicta
-- **THEN** transcripción e interpretación van por OpenAI y el modal se abre
-  igual
+#### Scenario: Por defecto Haiku
+- **WHEN** el usuario tiene claves de OpenAI y Anthropic y no ha elegido
+  modelo
+- **THEN** el dictado lo interpreta Claude Haiku 5.5
+
+#### Scenario: Elegido sin su clave
+- **WHEN** el usuario eligió Claude Sonnet 5.5 pero solo tiene clave de OpenAI
+- **THEN** el desplegable avisa de que falta la clave de Anthropic y el
+  dictado lo interpreta GPT-5 mini

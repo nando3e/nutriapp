@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 type Proveedor = "openai" | "anthropic";
 type EstadoClave = { proveedor: Proveedor; configurada: boolean; legible: boolean; final: string | null };
+type Modelo = { id: string; proveedor: Proveedor; nombre: string; nota: string };
 
 const INFO: Record<Proveedor, { nombre: string; uso: string; placeholder: string }> = {
   openai: {
@@ -13,7 +14,7 @@ const INFO: Record<Proveedor, { nombre: string; uso: string; placeholder: string
   },
   anthropic: {
     nombre: "Anthropic",
-    uso: "Opcional. Si está, interpreta lo dictado; si no, lo hace OpenAI.",
+    uso: "Opcional. Para interpretar lo dictado con Claude (elige el modelo abajo).",
     placeholder: "sk-ant-…",
   },
 };
@@ -25,13 +26,44 @@ export function ClavesApi() {
   const [borradores, setBorradores] = useState<Record<Proveedor, string>>({ openai: "", anthropic: "" });
   const [ocupado, setOcupado] = useState<Proveedor | null>(null);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+  const [modelos, setModelos] = useState<Modelo[]>([]);
+  const [modeloVoz, setModeloVoz] = useState("");
 
   useEffect(() => {
     fetch("/api/claves")
       .then((r) => (r.ok ? r.json() : []))
       .then(setEstado)
       .catch(() => setEstado([]));
+    fetch("/api/preferencias")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((p: { modeloVoz: string; modelos: Modelo[] } | null) => {
+        if (!p) return;
+        setModelos(p.modelos);
+        setModeloVoz(p.modeloVoz);
+      })
+      .catch(() => {});
   }, []);
+
+  const usable = (p: Proveedor) => estado.some((e) => e.proveedor === p && e.configurada && e.legible);
+
+  const cambiarModelo = async (id: string) => {
+    const antes = modeloVoz;
+    setModeloVoz(id);
+    setAviso(null);
+    const r = await fetch("/api/preferencias", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ modeloVoz: id }),
+    }).catch(() => null);
+    if (!r?.ok) {
+      setModeloVoz(antes);
+      setAviso({ tipo: "error", texto: "No se pudo guardar el modelo" });
+      return;
+    }
+    setAviso({ tipo: "ok", texto: "Modelo guardado" });
+  };
+
+  const elegido = modelos.find((m) => m.id === modeloVoz);
 
   const responder = async (r: Response, ok: string) => {
     const datos = await r.json().catch(() => null);
@@ -135,6 +167,31 @@ export function ClavesApi() {
           </div>
         );
       })}
+      {modelos.length > 0 && (
+        <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+          <label htmlFor="modelo-voz" className="text-sm text-white">
+            Modelo que interpreta los dictados
+          </label>
+          <select
+            id="modelo-voz"
+            value={modeloVoz}
+            onChange={(ev) => cambiarModelo(ev.target.value)}
+            className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/[0.08] text-white text-sm focus:border-white/20 focus:outline-none"
+          >
+            {modelos.map((m) => (
+              <option key={m.id} value={m.id} className="bg-neutral-900">
+                {m.nombre} — {m.nota}
+                {usable(m.proveedor) ? "" : ` (falta clave de ${INFO[m.proveedor].nombre})`}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-white/40">
+            {elegido && !usable(elegido.proveedor)
+              ? `Sin clave de ${INFO[elegido.proveedor].nombre} se usará el modelo de la otra clave que tengas.`
+              : "La transcripción siempre la hace Whisper con tu clave de OpenAI."}
+          </p>
+        </div>
+      )}
     </section>
   );
 }

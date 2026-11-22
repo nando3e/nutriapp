@@ -149,6 +149,14 @@ export const userApiKeys = pgTable("user_api_keys", {
   pk: primaryKey({ columns: [t.userId, t.proveedor] }),
 }));
 
+export const userPreferencias = pgTable("user_preferencias", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  modeloVoz: varchar("modelo_voz", { length: 40 }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Profile = typeof profiles.$inferSelect;
