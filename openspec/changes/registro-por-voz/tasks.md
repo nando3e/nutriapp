@@ -23,8 +23,8 @@
 
 ## 5. Interfaz
 
-- [ ] 5.1 `Microfono.tsx` (mantener pulsado, fijar, descartar, barras de volumen)
-- [ ] 5.2 `ModalVoz.tsx`: texto, filas editables, kcal, aceptar/descartar, filas sin coincidencia bloqueadas
-- [ ] 5.3 Integrar en `AddFoodForm` (solo con clave de OpenAI) y probar en el navegador
+- [x] 5.1 `Microfono.tsx` (mantener pulsado, fijar, descartar, barras de volumen)
+- [x] 5.2 `ModalVoz.tsx`: texto, filas editables, kcal, aceptar/descartar, filas sin coincidencia bloqueadas
+- [x] 5.3 Integrar en `AddFoodForm` (solo con clave de OpenAI) y probar en el navegador
 
-Siguiente: task 5.1 — componente Microfono; dominio, LLM y /api/voz/interpretar hechos con tests.
+Siguiente: cerrar el change (revisor, archivar) y desplegar; todo implementado, build y API probadas en local.

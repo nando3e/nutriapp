@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { Microfono } from "./Microfono";
+import { ModalVoz } from "./ModalVoz";
+import type { LineaVoz } from "@/dominio/voz";
 
 type Food = {
   id: string;
@@ -53,6 +56,44 @@ export function AddFoodForm({ dateStr }: { dateStr: string; userId: string }) {
       .then((r) => r.json())
       .then(setFoods);
   }, []);
+
+  // Voz: solo si el usuario tiene SU clave de OpenAI (la transcripción es Whisper).
+  const [vozDisponible, setVozDisponible] = useState(false);
+  const [interpretando, setInterpretando] = useState(false);
+  const [errorVoz, setErrorVoz] = useState<string | null>(null);
+  const [dictado, setDictado] = useState<{ texto: string; lineas: LineaVoz[] } | null>(null);
+  useEffect(() => {
+    fetch("/api/claves")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((claves: { proveedor: string; configurada: boolean }[]) =>
+        setVozDisponible(claves.some((c) => c.proveedor === "openai" && c.configurada))
+      )
+      .catch(() => setVozDisponible(false));
+  }, []);
+
+  const enviarDictado = async (audio: Blob) => {
+    setInterpretando(true);
+    setErrorVoz(null);
+    const tipo = audio.type || "audio/webm";
+    // Whisper deduce el formato por la extensión: iOS graba mp4, Chrome webm.
+    const extension = tipo.includes("mp4") ? "mp4" : tipo.includes("ogg") ? "ogg" : tipo.includes("wav") ? "wav" : "webm";
+    const datos = new FormData();
+    datos.append("audio", new File([audio], `dictado.${extension}`, { type: tipo }));
+    datos.append("comidaActual", meal);
+    try {
+      const r = await fetch("/api/voz/interpretar", { method: "POST", body: datos });
+      const cuerpo = await r.json().catch(() => null);
+      if (!r.ok) {
+        setErrorVoz(cuerpo?.error ?? "No se pudo interpretar el dictado");
+        return;
+      }
+      setDictado({ texto: cuerpo.texto, lineas: cuerpo.lineas });
+    } catch {
+      setErrorVoz("No se pudo enviar el dictado");
+    } finally {
+      setInterpretando(false);
+    }
+  };
 
   const selected = foods.find((f) => f.id === selectedId);
   const isUnits = selected?.unitType === "units";
@@ -112,10 +153,28 @@ export function AddFoodForm({ dateStr }: { dateStr: string; userId: string }) {
 
   return (
     <section className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-white/[0.06] bg-white/[0.03] p-4 sm:p-6 min-w-0">
-      <h2 className="text-[11px] font-medium text-white/45 uppercase tracking-widest mb-1">Añadir comida</h2>
-      <p className="text-white/40 text-xs mb-4">
-        Añade <strong>una</strong> comida y se guarda <strong>al momento</strong> en el día (no hay borrador).
-      </p>
+      <div className="flex items-start justify-between gap-3 mb-4">
+        <div className="min-w-0">
+          <h2 className="text-[11px] font-medium text-white/45 uppercase tracking-widest mb-1">Añadir comida</h2>
+          <p className="text-white/40 text-xs">
+            Añade <strong>una</strong> comida y se guarda <strong>al momento</strong> en el día (no hay borrador).
+            {vozDisponible && <> O mantén pulsado el micro y dilo: «en la cena ciento veinte de pavo».</>}
+          </p>
+        </div>
+        {vozDisponible && <Microfono onDictado={enviarDictado} deshabilitado={interpretando} />}
+      </div>
+      {interpretando && <p className="text-xs text-emerald-300 mb-3 animate-pulse">Escuchando lo que has dicho…</p>}
+      {errorVoz && <p className="p-3 mb-3 rounded-xl text-xs bg-red-500/20 text-red-400">{errorVoz}</p>}
+      {dictado && (
+        <ModalVoz
+          texto={dictado.texto}
+          lineas={dictado.lineas}
+          alimentos={foods}
+          dateStr={dateStr}
+          onCerrar={() => setDictado(null)}
+          onGuardado={() => window.location.reload()}
+        />
+      )}
 
       <div className="flex flex-wrap gap-2 mb-4">
         <button
