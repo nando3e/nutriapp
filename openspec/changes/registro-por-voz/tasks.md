@@ -18,8 +18,8 @@
 
 ## 4. LLM y endpoint
 
-- [ ] 4.1 `src/lib/llm/`: contrato `extraerJSON`, adaptadores Anthropic y OpenAI, transcripción Whisper
-- [ ] 4.2 `POST /api/voz/interpretar`: audio → texto → líneas validadas con zod → cantidades y candidatos; no escribe; test de la composición con LLM falso
+- [x] 4.1 `src/lib/llm/`: contrato `extraerJSON`, adaptadores Anthropic y OpenAI, transcripción Whisper
+- [x] 4.2 `POST /api/voz/interpretar`: audio → texto → líneas validadas con zod → cantidades y candidatos; no escribe; test de la composición con LLM falso
 
 ## 5. Interfaz
 
@@ -27,4 +27,4 @@
 - [ ] 5.2 `ModalVoz.tsx`: texto, filas editables, kcal, aceptar/descartar, filas sin coincidencia bloqueadas
 - [ ] 5.3 Integrar en `AddFoodForm` (solo con clave de OpenAI) y probar en el navegador
 
-Siguiente: task 4.1 — contrato LLM y adaptadores; dominio de la voz (cantidades, coincidencias, comidas) hecho con tests.
+Siguiente: task 5.1 — componente Microfono; dominio, LLM y /api/voz/interpretar hechos con tests.
