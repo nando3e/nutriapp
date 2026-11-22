@@ -25,6 +25,22 @@
 
 - [x] 5.1 `Microfono.tsx` (mantener pulsado, fijar, descartar, barras de volumen)
 - [x] 5.2 `ModalVoz.tsx`: texto, filas editables, kcal, aceptar/descartar, filas sin coincidencia bloqueadas
-- [x] 5.3 Integrar en `AddFoodForm` (solo con clave de OpenAI) y probar en el navegador
+- [x] 5.3 Integrar en `AddFoodForm` (solo con clave de OpenAI); build y API probadas en local con curl
 
-Siguiente: cerrar el change (revisor, archivar) y desplegar; todo implementado, build y API probadas en local.
+## 6. Revisor (Fable) — corregido
+
+- [x] 6.1 Cantidades: unidad que no cuadra, número suelto < 5 g, «cucharadas», dos cantidades → por defecto y `dudosa`; «1/2», «1.200», «coma», punto final; tests
+- [x] 6.2 Coincidencias: sin tolerancia de una letra en palabras de 5; < 0,5 no se preselecciona, < 0,7 se marca; el LLM ya no recibe la lista; tests
+- [x] 6.3 Micrófono: mínimo 0,7 s, máximo 120 s, doble pulsación, micro suelto si falla la grabadora; pista de Whisper devuelta como texto → error
+- [x] 6.4 Claves: estado `legible`; Perfil y voz distinguen «no se puede leer»; validación ASCII al guardar
+- [x] 6.5 Modal: mapa con los candidatos del servidor, try/finally, no pisar cantidad editada, avisos ámbar
+- [ ] 6.6 Probar en móvil real (iPhone Safari y Android Chrome) con claves de verdad: dictado, modal, aceptar — lo hace Fernando tras el despliegue
+
+## Revisor — descartado
+
+- Modelo `claude-haiku-5-5` en lugar de `claude-opus-5-5`: se deja Opus a esfuerzo bajo; bajar de modelo por coste lo decide Fernando.
+- `raiz` con «tomates» → «tomat»: sigue ganando «Tomate» por prefijo; no compensa la complejidad.
+- AAD en GCM (mover cifrados entre filas): exige acceso de escritura a la BD, que ya da todo.
+- Validación de `foodId` propio y cantidad > 0 en `/api/food-logs`: es previo a este change; va a IDEAS.md.
+
+Siguiente: task 6.6 — probar en móvil con claves reales; todo lo demás hecho, desplegado y revisado.

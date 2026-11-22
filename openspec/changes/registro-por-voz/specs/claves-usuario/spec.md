@@ -23,6 +23,11 @@ SHALL devolver solo si está configurada y sus últimos 4 caracteres.
 - **THEN** ve por cada proveedor «configurada · …a1b2» o «sin configurar», y
   la respuesta de la API no contiene la clave completa
 
+#### Scenario: Clave guardada que ya no se puede leer
+- **WHEN** `CLAVE_MAESTRA` ha cambiado desde que el usuario guardó su clave
+- **THEN** Perfil la muestra «no se puede leer · vuelve a guardarla», el
+  micrófono no aparece y el dictado responde con ese mismo motivo
+
 #### Scenario: Sin CLAVE_MAESTRA
 - **WHEN** el servidor no tiene `CLAVE_MAESTRA` válida y el usuario intenta
   guardar una clave

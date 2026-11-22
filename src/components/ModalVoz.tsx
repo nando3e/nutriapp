@@ -22,6 +22,10 @@ type Fila = {
   cantidad: string;
   comida: Comida;
   cantidadEntendida: boolean;
+  cantidadDudosa: boolean;
+  /** El usuario tocó la cantidad: cambiar de alimento ya no la recalcula. */
+  cantidadEditada: boolean;
+  coincidenciaDudosa: boolean;
   guardada: boolean;
 };
 
@@ -56,14 +60,23 @@ export function ModalVoz({
       cantidad: String(l.cantidad),
       comida: l.comida,
       cantidadEntendida: l.cantidadEntendida,
+      cantidadDudosa: l.cantidadDudosa,
+      cantidadEditada: false,
+      coincidenciaDudosa: l.coincidenciaDudosa,
       guardada: false,
     }))
   );
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const porId = useMemo(() => new Map(alimentos.map((a) => [a.id, a])), [alimentos]);
-  const ordenados = useMemo(() => [...alimentos].sort((a, b) => a.name.localeCompare(b.name)), [alimentos]);
+  // Los candidatos vienen de la BD en el momento del dictado y traen sus
+  // macros: si la lista del formulario está desfasada, siguen sirviendo.
+  const porId = useMemo(() => {
+    const mapa = new Map<string, Alimento>(alimentos.map((a) => [a.id, a]));
+    for (const l of lineas) for (const c of l.candidatos) if (!mapa.has(c.id)) mapa.set(c.id, c);
+    return mapa;
+  }, [alimentos, lineas]);
+  const ordenados = useMemo(() => Array.from(porId.values()).sort((a, b) => a.name.localeCompare(b.name)), [porId]);
 
   const cambiar = (clave: number, cambios: Partial<Fila>) =>
     setFilas((fs) => fs.map((f) => (f.clave === clave ? { ...f, ...cambios } : f)));
@@ -71,16 +84,21 @@ export function ModalVoz({
   const cambiarAlimento = (fila: Fila, foodId: string) => {
     const antes = porId.get(fila.foodId);
     const despues = porId.get(foodId);
-    const cambios: Partial<Fila> = { foodId };
-    // Si cambia de gramos a unidades (o al revés) la cantidad dicha se relee.
-    if (despues && antes?.unitType !== despues.unitType) {
-      cambios.cantidad = String(cantidadParaAlimento(fila.cantidadDicha, despues.unitType).cantidad);
+    // Elegido a mano: ya no es una coincidencia dudosa.
+    const cambios: Partial<Fila> = { foodId, coincidenciaDudosa: false };
+    // Si cambia de gramos a unidades (o al revés) la cantidad dicha se relee,
+    // salvo que el usuario ya la hubiera escrito.
+    if (despues && antes?.unitType !== despues.unitType && !fila.cantidadEditada) {
+      const nueva = cantidadParaAlimento(fila.cantidadDicha, despues.unitType);
+      cambios.cantidad = String(nueva.cantidad);
+      cambios.cantidadDudosa = nueva.dudosa;
+      cambios.cantidadEntendida = nueva.dicha;
     }
     cambiar(fila.clave, cambios);
   };
 
   const pendientes = filas.filter((f) => !f.guardada);
-  const sinAlimento = pendientes.filter((f) => !f.foodId);
+  const sinAlimento = pendientes.filter((f) => !porId.has(f.foodId));
   const cantidadMala = pendientes.filter((f) => !(Number(f.cantidad) > 0));
   const puedeAceptar = pendientes.length > 0 && sinAlimento.length === 0 && cantidadMala.length === 0 && !guardando;
 
@@ -93,10 +111,12 @@ export function ModalVoz({
   const aceptar = async () => {
     setGuardando(true);
     setError(null);
-    for (const fila of pendientes) {
-      const a = porId.get(fila.foodId)!;
-      const q = Number(fila.cantidad);
-      const r = await fetch("/api/food-logs", {
+    try {
+      for (const fila of pendientes) {
+        const a = porId.get(fila.foodId);
+        if (!a) return; // no debería: Aceptar está desactivado sin alimento
+        const q = Number(fila.cantidad);
+        const r = await fetch("/api/food-logs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -106,17 +126,18 @@ export function ModalVoz({
           quantityUnits: a.unitType === "units" ? q : null,
           meal: fila.comida,
         }),
-      }).catch(() => null);
-      if (!r?.ok) {
-        const datos = await r?.json().catch(() => null);
-        setError(`No se pudo guardar «${a.name}»: ${datos?.error ?? "error de red"}. Lo ya guardado se queda.`);
-        setGuardando(false);
-        return;
+        }).catch(() => null);
+        if (!r?.ok) {
+          const datos = await r?.json().catch(() => null);
+          setError(`No se pudo guardar «${a.name}»: ${datos?.error ?? "error de red"}. Lo ya guardado se queda.`);
+          return;
+        }
+        cambiar(fila.clave, { guardada: true });
       }
-      cambiar(fila.clave, { guardada: true });
+      onGuardado();
+    } finally {
+      setGuardando(false);
     }
-    setGuardando(false);
-    onGuardado();
   };
 
   return (
@@ -143,7 +164,7 @@ export function ModalVoz({
                   className={`rounded-2xl border p-3 space-y-2 ${
                     fila.guardada
                       ? "border-emerald-500/30 bg-emerald-500/10 opacity-70"
-                      : !fila.foodId
+                      : !a || fila.coincidenciaDudosa || fila.cantidadDudosa
                       ? "border-amber-500/40 bg-amber-500/5"
                       : "border-white/[0.08] bg-white/[0.03]"
                   }`}
@@ -164,8 +185,15 @@ export function ModalVoz({
                       </button>
                     )}
                   </div>
-                  {!fila.foodId && !fila.guardada && (
-                    <p className="text-xs text-amber-300">Sin coincidencia: elige el alimento o quita la fila.</p>
+                  {!a && !fila.guardada && (
+                    <p className="text-xs text-amber-300">
+                      {candidatos.length > 0
+                        ? "No estoy seguro de cuál es: elige el alimento o quita la fila."
+                        : "Sin coincidencia: elige el alimento o quita la fila."}
+                    </p>
+                  )}
+                  {a && fila.coincidenciaDudosa && !fila.guardada && (
+                    <p className="text-xs text-amber-300">Coincidencia dudosa: revisa que sea este alimento.</p>
                   )}
                   <select
                     value={fila.foodId}
@@ -198,7 +226,13 @@ export function ModalVoz({
                         inputMode="decimal"
                         value={fila.cantidad}
                         disabled={fila.guardada}
-                        onChange={(e) => cambiar(fila.clave, { cantidad: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") })}
+                        onChange={(e) =>
+                          cambiar(fila.clave, {
+                            cantidad: e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""),
+                            cantidadEditada: true,
+                            cantidadDudosa: false,
+                          })
+                        }
                         aria-label="Cantidad"
                         className={`w-20 px-3 py-2 rounded-xl bg-white/[0.06] border text-white text-sm tabular-nums focus:outline-none ${
                           q > 0 ? "border-white/[0.08] focus:border-white/20" : "border-red-500/50"
@@ -225,8 +259,14 @@ export function ModalVoz({
                       </span>
                     )}
                   </div>
-                  {!fila.cantidadEntendida && !fila.guardada && (
-                    <p className="text-[11px] text-white/40">No dijiste cantidad: revisa la propuesta.</p>
+                  {fila.cantidadDudosa && !fila.guardada ? (
+                    <p className="text-xs text-amber-300">
+                      No he sabido pasar «{fila.cantidadDicha}» a {a?.unitType === "units" ? "unidades" : "gramos"}: revisa la cantidad.
+                    </p>
+                  ) : (
+                    !fila.cantidadEntendida &&
+                    !fila.cantidadEditada &&
+                    !fila.guardada && <p className="text-[11px] text-white/40">No dijiste cantidad: revisa la propuesta.</p>
                   )}
                 </li>
               );

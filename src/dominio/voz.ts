@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { cantidadParaAlimento, type TipoUnidad } from "./cantidades";
-import { buscarCoincidencias } from "./coincidencias";
+import { UMBRAL_PROPONER, UMBRAL_SEGURA, buscarCoincidencias } from "./coincidencias";
 import { COMIDAS, comidaDicha, type Comida } from "./comidas";
 
 export const NO_DICHA = "no_dicha";
@@ -48,22 +48,21 @@ export const extraccionSchema = z.object({
 });
 export type Extraccion = z.infer<typeof extraccionSchema>;
 
-export function promptSistema(nombresAlimentos: string[]): string {
+/** El modelo solo separa lo dicho; qué alimento es lo decide el dominio,
+ *  por eso no recibe la lista de alimentos (esa va a Whisper como pista). */
+export function promptSistema(): string {
   return [
     "Eres el intérprete de un diario de comidas en español. Recibes la transcripción de un dictado",
     "y la separas en líneas, una por alimento que el usuario quiere registrar.",
     "",
     "Para cada línea:",
-    "- alimento: el alimento dicho, sin la cantidad. Si corresponde claramente a uno de la lista de",
-    "  alimentos del usuario, escribe el nombre exactamente como aparece en la lista; si no, escribe lo dicho.",
+    "- alimento: el alimento tal como se dijo, sin la cantidad ni la comida. No lo traduzcas ni lo completes.",
     "- cantidad: copia literalmente las palabras de la cantidad con su unidad, sin convertirlas",
     '  (por ejemplo "ciento veinte", "medio kilo", "200 gramos", "dos"). Vacío si no se dijo cantidad.',
     "- comida: desayuno, media_manana, comida, merienda, cena o extra según lo dicho. Una comida dicha",
     "  al principio vale para los alimentos que siguen hasta que se diga otra. Si no se dijo, no_dicha.",
     "",
     "Ignora lo que no sea un alimento a registrar. Si no hay ninguno, devuelve lineas vacío.",
-    "",
-    `Alimentos del usuario: ${nombresAlimentos.join("; ") || "(ninguno)"}`,
   ].join("\n");
 }
 
@@ -90,6 +89,11 @@ export type LineaVoz = {
   tipo: TipoUnidad;
   /** false si no se dijo cantidad y se propone la del formulario. */
   cantidadEntendida: boolean;
+  /** Se dijo algo que no cuadra (gramos de algo por unidades, «cucharadas»…). */
+  cantidadDudosa: boolean;
+  /** Puntuación del propuesto (0..1); por debajo de UMBRAL_SEGURA se avisa. */
+  puntuacion: number | null;
+  coincidenciaDudosa: boolean;
 };
 
 export function componerLineas(
@@ -104,17 +108,23 @@ export function componerLineas(
       const candidatos = [mejor, ...alternativas]
         .filter((c): c is NonNullable<typeof c> => c !== null)
         .map((c) => ({ ...c.alimento, puntuacion: Math.round(c.puntuacion * 100) / 100 }));
-      const tipo: TipoUnidad = mejor?.alimento.unitType ?? "grams";
+      // Un parecido flojo se ofrece en el desplegable, pero no se preselecciona.
+      const propuesto = mejor && mejor.puntuacion >= UMBRAL_PROPONER ? mejor : null;
+      const tipo: TipoUnidad = propuesto?.alimento.unitType ?? "grams";
       const cantidad = cantidadParaAlimento(l.cantidad, tipo);
+      const puntuacion = propuesto ? Math.round(propuesto.puntuacion * 100) / 100 : null;
       return {
         dicho: l.alimento.trim(),
         cantidadDicha: l.cantidad.trim(),
         comida: comidaDicha(l.comida === NO_DICHA ? null : l.comida, comidaActual),
-        foodId: mejor?.alimento.id ?? null,
+        foodId: propuesto?.alimento.id ?? null,
         candidatos,
         cantidad: cantidad.cantidad,
         tipo,
         cantidadEntendida: cantidad.dicha,
+        cantidadDudosa: cantidad.dudosa,
+        puntuacion,
+        coincidenciaDudosa: puntuacion !== null && puntuacion < UMBRAL_SEGURA,
       };
     });
 }

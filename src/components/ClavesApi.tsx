@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 type Proveedor = "openai" | "anthropic";
-type EstadoClave = { proveedor: Proveedor; configurada: boolean; final: string | null };
+type EstadoClave = { proveedor: Proveedor; configurada: boolean; legible: boolean; final: string | null };
 
 const INFO: Record<Proveedor, { nombre: string; uso: string; placeholder: string }> = {
   openai: {
@@ -91,8 +91,16 @@ export function ClavesApi() {
           <div key={proveedor} className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm text-white">{INFO[proveedor].nombre}</span>
-              <span className={`text-xs ${e?.configurada ? "text-emerald-400" : "text-white/40"}`}>
-                {e?.configurada ? `configurada · …${e.final}` : "sin configurar"}
+              <span
+                className={`text-xs ${
+                  e?.configurada ? (e.legible ? "text-emerald-400" : "text-amber-300") : "text-white/40"
+                }`}
+              >
+                {!e?.configurada
+                  ? "sin configurar"
+                  : e.legible
+                  ? `configurada · …${e.final}`
+                  : `no se puede leer · …${e.final} · vuelve a guardarla`}
               </span>
             </div>
             <p className="text-xs text-white/40">{INFO[proveedor].uso}</p>

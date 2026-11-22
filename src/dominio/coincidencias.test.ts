@@ -43,6 +43,12 @@ test("nada parecido → sin coincidencia", () => {
   assert.deepEqual(r.alternativas, []);
 });
 
+test("palabras de 5 letras con una letra distinta no coinciden", () => {
+  const lista = [{ name: "Jabón" }, { name: "Huevo" }];
+  assert.equal(buscarCoincidencias("jamón", lista).mejor, null);
+  assert.equal(buscarCoincidencias("nuevo", lista).mejor, null);
+});
+
 test("coincidencia exacta puntúa 1", () => {
   assert.equal(puntuar("huevo", "Huevo"), 1);
   assert.ok(puntuar("pavo", "Pechuga de pavo") < 1);

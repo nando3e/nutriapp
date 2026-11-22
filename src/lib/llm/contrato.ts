@@ -5,6 +5,9 @@
  */
 export class ErrorLLM extends Error {}
 
+/** Cómo empieza la pista de vocabulario que se pasa a Whisper. */
+export const PREFIJO_PISTA = "Registro de comidas. Alimentos:";
+
 export type PeticionJSON = {
   sistema: string;
   usuario: string;

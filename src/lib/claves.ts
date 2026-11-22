@@ -12,17 +12,39 @@ import { claveMaestra, cifrar, descifrar, finalDeClave } from "@/dominio/cifrado
 export const PROVEEDORES = ["openai", "anthropic"] as const;
 export type Proveedor = (typeof PROVEEDORES)[number];
 
-export type EstadoClave = { proveedor: Proveedor; configurada: boolean; final: string | null };
+export type EstadoClave = {
+  proveedor: Proveedor;
+  configurada: boolean;
+  /** false si está guardada pero no se puede descifrar (CLAVE_MAESTRA cambió o falta). */
+  legible: boolean;
+  final: string | null;
+};
 
-/** Lo que puede ver el navegador: si está y sus 4 últimos caracteres. */
+/** Lo que puede ver el navegador: si está, si se puede leer y sus 4 últimos caracteres. */
 export async function estadoDeClaves(userId: string): Promise<EstadoClave[]> {
   const filas = await db
-    .select({ proveedor: userApiKeys.proveedor, final: userApiKeys.final })
+    .select()
     .from(userApiKeys)
     .where(eq(userApiKeys.userId, userId));
+  let maestra: Buffer | null = null;
+  try {
+    maestra = claveMaestra(process.env.CLAVE_MAESTRA);
+  } catch {
+    maestra = null;
+  }
   return PROVEEDORES.map((proveedor) => {
     const fila = filas.find((f) => f.proveedor === proveedor);
-    return { proveedor, configurada: !!fila, final: fila?.final ?? null };
+    if (!fila) return { proveedor, configurada: false, legible: false, final: null };
+    let legible = false;
+    if (maestra) {
+      try {
+        descifrar(fila.valorCifrado, maestra);
+        legible = true;
+      } catch {
+        legible = false;
+      }
+    }
+    return { proveedor, configurada: true, legible, final: fila.final };
   });
 }
 

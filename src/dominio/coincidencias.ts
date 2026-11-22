@@ -20,7 +20,7 @@ function raiz(palabra: string): string {
 
 export function palabrasClave(texto: string): string[] {
   return normalizar(texto)
-    .replace(/[.,]/g, " ")
+    .replace(/[.,/]/g, " ")
     .split(" ")
     .filter((p) => p && !VACIAS.has(p) && !/^\d+$/.test(p))
     .map(raiz);
@@ -46,7 +46,9 @@ function parecido(dicha: string, delAlimento: string): number {
   const corta = dicha.length < delAlimento.length ? dicha : delAlimento;
   const larga = corta === dicha ? delAlimento : dicha;
   if (corta.length >= 4 && larga.startsWith(corta)) return 0.75;
-  if (corta.length >= 5 && distancia(dicha, delAlimento) <= 1) return 0.8;
+  // Una letra mal transcrita solo en palabras largas: en las de 5 letras
+  // «jamón»/«jabón» o «nuevo»/«huevo» son otra cosa.
+  if (corta.length >= 6 && distancia(dicha, delAlimento) <= 1) return 0.8;
   return 0;
 }
 
@@ -80,8 +82,12 @@ export function puntuar(dicho: string, nombreAlimento: string): number {
 
 export type Candidato<T> = { alimento: T; puntuacion: number };
 
-/** Por debajo de esto no se propone: es más un parecido casual que el alimento. */
+/** Por debajo de esto ni siquiera se ofrece como alternativa. */
 export const UMBRAL = 0.35;
+/** Por debajo de esto se ofrece, pero no se preselecciona. */
+export const UMBRAL_PROPONER = 0.5;
+/** Por debajo de esto se preselecciona marcado «revisa». */
+export const UMBRAL_SEGURA = 0.7;
 const MAX_ALTERNATIVAS = 3;
 
 /** El mejor alimento y hasta 3 alternativas; `mejor` es null si nada se parece. */

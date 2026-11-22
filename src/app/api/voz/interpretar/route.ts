@@ -3,8 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
 import { db } from "@/db";
 import { foods } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { clavesDescifradas } from "@/lib/claves";
+import { asc, eq } from "drizzle-orm";
+import { clavesDescifradas, estadoDeClaves } from "@/lib/claves";
 import { crearProveedor, crearTranscriptor } from "@/lib/llm/fabrica";
 import { ErrorLLM } from "@/lib/llm/contrato";
 import { interpretarDictado } from "@/lib/voz/interpretar";
@@ -28,10 +28,13 @@ export async function POST(req: Request) {
   const transcriptor = crearTranscriptor(claves);
   const proveedor = crearProveedor(claves);
   if (!transcriptor || !proveedor) {
-    return NextResponse.json(
-      { error: "Configura tu clave de OpenAI en Perfil para usar la voz" },
-      { status: 503 }
-    );
+    const estado = await estadoDeClaves(userId);
+    const openai = estado.find((e) => e.proveedor === "openai");
+    const error =
+      openai?.configurada && !openai.legible
+        ? "Tu clave de OpenAI no se puede leer (ha cambiado el cifrado del servidor): vuelve a guardarla en Perfil"
+        : "Configura tu clave de OpenAI en Perfil para usar la voz";
+    return NextResponse.json({ error }, { status: 503 });
   }
 
   let datos: FormData;
@@ -61,7 +64,9 @@ export async function POST(req: Request) {
       carbsPer100g: foods.carbsPer100g,
     })
     .from(foods)
-    .where(eq(foods.userId, userId));
+    .where(eq(foods.userId, userId))
+    // Orden estable: decide qué nombres caben en la pista de Whisper.
+    .orderBy(asc(foods.name));
 
   try {
     const resultado = await interpretarDictado({

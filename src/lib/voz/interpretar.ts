@@ -3,7 +3,7 @@
  * el usuario al aceptar el modal. Sin BD ni sesión, para poder probarlo con
  * un transcriptor y un modelo falsos.
  */
-import { ErrorLLM, type ProveedorLLM, type Transcriptor } from "../llm/contrato";
+import { ErrorLLM, PREFIJO_PISTA, type ProveedorLLM, type Transcriptor } from "../llm/contrato";
 import { vocabulario } from "../../dominio/coincidencias";
 import {
   ESQUEMA_EXTRACCION,
@@ -24,15 +24,15 @@ export async function interpretarDictado(p: {
   transcriptor: Transcriptor;
   proveedor: ProveedorLLM;
 }): Promise<ResultadoVoz> {
-  const nombres = vocabulario(p.alimentos, 400);
   const texto = await p.transcriptor.transcribir(p.audio, {
     vocabulario: vocabulario(p.alimentos),
     nombreFichero: p.nombreFichero,
   });
-  if (!texto) throw new ErrorLLM("No se ha entendido nada en el dictado");
+  // Con audio casi mudo Whisper a veces devuelve su propia pista como texto.
+  if (!texto || texto.startsWith(PREFIJO_PISTA)) throw new ErrorLLM("No se ha entendido nada en el dictado");
 
   const crudo = await p.proveedor.extraerJSON({
-    sistema: promptSistema(nombres),
+    sistema: promptSistema(),
     usuario: texto,
     esquema: ESQUEMA_EXTRACCION as unknown as Record<string, unknown>,
     nombre: "registro_comidas",

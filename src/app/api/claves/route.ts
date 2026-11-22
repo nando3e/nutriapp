@@ -16,7 +16,13 @@ export async function GET() {
 
 const guardarSchema = z.object({
   proveedor: z.enum(PROVEEDORES),
-  clave: z.string().trim().min(10, "La clave parece demasiado corta").max(500),
+  clave: z
+    .string()
+    .trim()
+    .min(10, "La clave parece demasiado corta")
+    .max(500)
+    // Un pegado con espacios o caracteres raros rompería la cabecera Authorization.
+    .regex(/^[\x21-\x7e]+$/, "La clave tiene caracteres no válidos (¿espacios o saltos de línea?)"),
 });
 
 export async function PUT(req: Request) {

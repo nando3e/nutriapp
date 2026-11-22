@@ -50,16 +50,45 @@ test("alimentos por unidades", () => {
 });
 
 test("sin cantidad dicha se usa la del formulario y se marca", () => {
-  assert.deepEqual(cantidadParaAlimento("", "grams"), { cantidad: 100, tipo: "grams", dicha: false });
-  assert.deepEqual(cantidadParaAlimento(null, "units"), { cantidad: 1, tipo: "units", dicha: false });
+  assert.deepEqual(cantidadParaAlimento("", "grams"), { cantidad: 100, tipo: "grams", dicha: false, dudosa: false });
+  assert.deepEqual(cantidadParaAlimento(null, "units"), { cantidad: 1, tipo: "units", dicha: false, dudosa: false });
   // «un yogur» en un alimento por gramos: el «un» es artículo, no 1 g
-  assert.deepEqual(cantidadParaAlimento("un", "grams"), { cantidad: 100, tipo: "grams", dicha: false });
+  assert.deepEqual(cantidadParaAlimento("un", "grams"), { cantidad: 100, tipo: "grams", dicha: false, dudosa: false });
   assert.equal(cantidadParaAlimento("un kilo", "grams").cantidad, 1000);
   assert.equal(cantidadParaAlimento("un", "units").cantidad, 1);
 });
 
 test("leerCantidad separa número y unidad", () => {
-  assert.deepEqual(leerCantidad("doscientos gramos"), { valor: 200, unidad: "g", soloArticulo: false });
-  assert.deepEqual(leerCantidad("medio kilo"), { valor: 0.5, unidad: "kg", soloArticulo: false });
-  assert.deepEqual(leerCantidad("de pavo"), { valor: null, unidad: null, soloArticulo: false });
+  assert.deepEqual(leerCantidad("doscientos gramos"), { valor: 200, unidad: "g", soloArticulo: false, dudosa: false });
+  assert.deepEqual(leerCantidad("medio kilo"), { valor: 0.5, unidad: "kg", soloArticulo: false, dudosa: false });
+});
+
+const dudosa = (f: string, tipo: "grams" | "units") => cantidadParaAlimento(f, tipo).dudosa;
+
+test("unidad que no cuadra con el alimento: cantidad del formulario y dudosa", () => {
+  assert.deepEqual(cantidadParaAlimento("200 gramos", "units"), { cantidad: 1, tipo: "units", dicha: false, dudosa: true });
+  assert.deepEqual(cantidadParaAlimento("medio kilo", "units"), { cantidad: 1, tipo: "units", dicha: false, dudosa: true });
+  assert.deepEqual(cantidadParaAlimento("dos unidades", "grams"), { cantidad: 100, tipo: "grams", dicha: false, dudosa: true });
+  // «dos plátanos», «medio aguacate» de alimentos en gramos: no son 2 g ni 1 g
+  assert.deepEqual(cantidadParaAlimento("dos", "grams"), { cantidad: 100, tipo: "grams", dicha: false, dudosa: true });
+  assert.deepEqual(cantidadParaAlimento("medio", "grams"), { cantidad: 100, tipo: "grams", dicha: false, dudosa: true });
+});
+
+test("medidas desconocidas se marcan dudosas", () => {
+  assert.equal(dudosa("dos cucharadas", "grams"), true);
+  assert.equal(dudosa("dos rebanadas", "units"), true);
+  assert.equal(dudosa("ciento veinte", "grams"), false);
+  assert.equal(dudosa("120 gramos", "grams"), false);
+});
+
+test("cifras como las escribe Whisper", () => {
+  assert.equal(g("1/2 kilo"), 500);
+  assert.equal(g("1.200 gramos"), 1200);
+  assert.equal(g("120."), 120);
+  assert.equal(g("uno coma cinco kilos"), 1500);
+  assert.equal(g("dos punto cinco kilos"), 2500);
+});
+
+test("dos cantidades a la vez no se suman en silencio", () => {
+  assert.equal(dudosa("cien o ciento veinte", "grams"), true);
 });

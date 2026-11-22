@@ -13,6 +13,10 @@ type Estado = "quieto" | "pulsado" | "fijado";
 
 // Cuánto hay que subir el dedo (px) para dejar la grabación fijada.
 const UMBRAL_FIJAR = 55;
+// Un toque es un toque, no un dictado: Whisper se inventa cosas con audio mudo.
+const MIN_MS = 700;
+// Una grabación fijada y olvidada se envía sola.
+const MAX_S = 120;
 
 type Props = {
   onDictado: (audio: Blob) => Promise<void> | void;
@@ -38,6 +42,10 @@ export function Microfono({ onDictado, deshabilitado }: Props) {
   const analizadorRef = useRef<AnalyserNode | null>(null);
   const fotogramaRef = useRef(0);
   const nivelesRef = useRef<number[]>([]);
+  // Cada pulsación tiene su número: si el micro llega tarde a una pulsación
+  // ya terminada (o pisada por otra), se suelta sin grabar.
+  const generacionRef = useRef(0);
+  const inicioMsRef = useRef(0);
 
   const cambiar = (nuevo: Estado) => {
     estadoRef.current = nuevo;
@@ -52,6 +60,11 @@ export function Microfono({ onDictado, deshabilitado }: Props) {
     const reloj = setInterval(() => setSegundos((s) => s + 1), 1000);
     return () => clearInterval(reloj);
   }, [estado]);
+
+  useEffect(() => {
+    if (segundos >= MAX_S && estadoRef.current !== "quieto") parar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [segundos]);
 
   // Si se desmonta a mitad de grabación, el micro no se queda encendido.
   useEffect(
@@ -134,15 +147,18 @@ export function Microfono({ onDictado, deshabilitado }: Props) {
     setError(null);
     inicioYRef.current = y;
     gestoInicialRef.current = true;
+    const generacion = ++generacionRef.current;
     cambiar("pulsado");
+    let micro: MediaStream | null = null;
     try {
-      const micro = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (estadoRef.current === "quieto") {
-        // Se soltó antes de que el navegador diera el micro: no hay dictado.
+      micro = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (estadoRef.current === "quieto" || generacion !== generacionRef.current) {
+        // Se soltó (o se volvió a pulsar) antes de que el navegador diera el micro.
         micro.getTracks().forEach((pista) => pista.stop());
         return;
       }
-      const grabadora = new MediaRecorder(micro);
+      const stream = micro;
+      const grabadora = new MediaRecorder(stream);
       trozosRef.current = [];
       descartarRef.current = false;
       grabadora.ondataavailable = (evento) => {
@@ -150,20 +166,29 @@ export function Microfono({ onDictado, deshabilitado }: Props) {
       };
       grabadora.onstop = async () => {
         // El micro se suelta siempre, aunque falle el envío.
-        micro.getTracks().forEach((pista) => pista.stop());
+        stream.getTracks().forEach((pista) => pista.stop());
         const audio = new Blob(trozosRef.current, { type: grabadora.mimeType });
-        if (!descartarRef.current && audio.size > 0) await onDictado(audio);
+        if (descartarRef.current || audio.size === 0) return;
+        if (Date.now() - inicioMsRef.current < MIN_MS) {
+          setError("Mantén pulsado mientras hablas");
+          return;
+        }
+        await onDictado(audio);
       };
       grabadora.start();
+      inicioMsRef.current = Date.now();
       grabadoraRef.current = grabadora;
-      arrancarSonda(micro);
+      arrancarSonda(stream);
     } catch {
+      // Si el micro llegó y falló la grabadora, se suelta igualmente.
+      micro?.getTracks().forEach((pista) => pista.stop());
       setError("No he podido usar el micrófono");
       cambiar("quieto");
     }
   };
 
   const parar = (descartar = false) => {
+    if (estadoRef.current === "quieto") return;
     descartarRef.current = descartar;
     pararSonda();
     grabadoraRef.current?.stop();

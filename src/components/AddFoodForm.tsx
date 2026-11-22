@@ -65,8 +65,8 @@ export function AddFoodForm({ dateStr }: { dateStr: string; userId: string }) {
   useEffect(() => {
     fetch("/api/claves")
       .then((r) => (r.ok ? r.json() : []))
-      .then((claves: { proveedor: string; configurada: boolean }[]) =>
-        setVozDisponible(claves.some((c) => c.proveedor === "openai" && c.configurada))
+      .then((claves: { proveedor: string; configurada: boolean; legible: boolean }[]) =>
+        setVozDisponible(claves.some((c) => c.proveedor === "openai" && c.configurada && c.legible))
       )
       .catch(() => setVozDisponible(false));
   }, []);

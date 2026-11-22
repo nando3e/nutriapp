@@ -42,10 +42,12 @@ seleccionada en el formulario.
 
 ### Requirement: Coincidencia más exacta entre los alimentos existentes
 Para cada línea, el sistema SHALL proponer el alimento del usuario con mayor
-puntuación de coincidencia y SHALL ofrecer hasta 3 alternativas más la lista
-completa. Si ningún alimento coincide, la fila SHALL marcarse «sin
-coincidencia» y MUST NOT registrarse hasta que el usuario elija uno o la
-quite.
+puntuación de coincidencia sobre lo dicho (sin LLM) y SHALL ofrecer hasta 3
+alternativas más la lista completa. Una coincidencia floja (puntuación < 0,5)
+SHALL ofrecerse sin preseleccionarla, y una intermedia (< 0,7) SHALL
+preseleccionarse marcada «revisa». Si ningún alimento queda preseleccionado,
+la fila SHALL marcarse «sin coincidencia» y el botón Aceptar SHALL quedar
+desactivado hasta que el usuario elija uno o quite la fila.
 
 #### Scenario: Nombre parcial
 - **WHEN** se dicta «pavo» y el usuario tiene «Pechuga de pavo» y «Pavo
@@ -55,8 +57,32 @@ quite.
 
 #### Scenario: Sin coincidencia
 - **WHEN** se dicta un alimento que no se parece a ninguno del usuario
-- **THEN** la fila aparece como «sin coincidencia» y el botón Aceptar no la
-  registra mientras siga así
+- **THEN** la fila aparece como «sin coincidencia» y el botón Aceptar queda
+  desactivado mientras siga así
+
+#### Scenario: Parecido flojo
+- **WHEN** se dicta «pechuga de pollo» y el usuario solo tiene «Pechuga de
+  pavo»
+- **THEN** «Pechuga de pavo» aparece como opción pero la fila no la trae
+  elegida
+
+### Requirement: Avisar de lo que no cuadra
+El sistema SHALL marcar la fila para revisar y proponer la cantidad por
+defecto del formulario (100 g o 1 ud) cuando la cantidad dicha no cuadre con
+cómo se mide el alimento: gramos de un alimento por unidades, un número suelto
+menor de 5 de un alimento en gramos, medidas como «cucharadas» o dos
+cantidades distintas. No se registra en silencio una conversión absurda.
+Sin cantidad dicha SHALL proponerse 100 g o 1 ud con aviso; «un/una» ante un
+alimento en gramos no cuenta como cantidad.
+
+#### Scenario: Dos plátanos en gramos
+- **WHEN** se dicta «dos plátanos» y «Plátano» se mide en gramos
+- **THEN** la fila propone 100 g marcada «revisa la cantidad», no 2 g
+
+#### Scenario: Toque corto o audio mudo
+- **WHEN** el micrófono se suelta antes de 0,7 s o Whisper devuelve su propia
+  pista de vocabulario
+- **THEN** no se abre el modal y se avisa de que no se ha entendido nada
 
 ### Requirement: Confirmar antes de registrar
 Interpretar un dictado MUST NOT escribir nada en el día. El modal SHALL

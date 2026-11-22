@@ -45,7 +45,7 @@ test("«en la cena ciento veinte de pavo y ochenta de arroz» → dos filas en c
     proveedor: modelo(
       {
         lineas: [
-          { alimento: "Pechuga de pavo", cantidad: "ciento veinte", comida: "cena" },
+          { alimento: "pavo", cantidad: "ciento veinte", comida: "cena" },
           { alimento: "arroz", cantidad: "ochenta", comida: "cena" },
         ],
       },
@@ -62,7 +62,8 @@ test("«en la cena ciento veinte de pavo y ochenta de arroz» → dos filas en c
   );
   // Whisper recibe los nombres como pista y el modelo la lista de alimentos.
   assert.ok(visto.vocabulario?.includes("Pechuga de pavo"));
-  assert.match(vista.peticion!.sistema, /Arroz blanco/);
+  // El modelo no elige el alimento: no recibe la lista.
+  assert.doesNotMatch(vista.peticion!.sistema, /Arroz blanco/);
   assert.equal(vista.peticion!.usuario, r.texto);
 });
 
@@ -101,6 +102,41 @@ test("sin coincidencia la fila queda sin alimento", async () => {
   assert.equal(r.lineas[0].foodId, null);
   assert.deepEqual(r.lineas[0].candidatos, []);
   assert.equal(r.lineas[0].cantidad, 200);
+});
+
+test("parecido flojo: se ofrece pero no se preselecciona; medio flojo se marca dudoso", async () => {
+  const r = await interpretarDictado({
+    audio,
+    nombreFichero: "d.webm",
+    alimentos,
+    comidaActual: "comida",
+    transcriptor: transcriptor("pechuga de pollo y doscientos de patata"),
+    proveedor: modelo({
+      lineas: [
+        { alimento: "pechuga de pollo", cantidad: "", comida: "no_dicha" },
+        { alimento: "patatas cocidas", cantidad: "doscientos", comida: "no_dicha" },
+      ],
+    }),
+  });
+  const [pollo, patata] = r.lineas;
+  assert.equal(pollo.foodId, null);
+  assert.ok(pollo.candidatos.length > 0);
+  assert.equal(patata.foodId, "patata");
+  assert.equal(patata.coincidenciaDudosa, true);
+});
+
+test("Whisper devuelve su propia pista → no se inventan filas", async () => {
+  await assert.rejects(
+    interpretarDictado({
+      audio,
+      nombreFichero: "d.webm",
+      alimentos,
+      comidaActual: "comida",
+      transcriptor: transcriptor("Registro de comidas. Alimentos: Pechuga de pavo, Arroz blanco."),
+      proveedor: modelo({ lineas: [{ alimento: "pavo", cantidad: "", comida: "no_dicha" }] }),
+    }),
+    /No se ha entendido/
+  );
 });
 
 test("formato inesperado del modelo → error, sin filas inventadas", async () => {

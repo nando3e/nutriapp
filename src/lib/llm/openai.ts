@@ -2,7 +2,7 @@
  * OpenAI por HTTP directo: Whisper para transcribir (siempre OpenAI) y chat
  * con json_schema cuando el usuario no tiene clave de Anthropic.
  */
-import { ErrorLLM, type PeticionJSON, type ProveedorLLM, type Transcriptor } from "./contrato";
+import { ErrorLLM, PREFIJO_PISTA, type PeticionJSON, type ProveedorLLM, type Transcriptor } from "./contrato";
 
 const BASE = "https://api.openai.com/v1";
 const MODELO_CHAT = "gpt-5-mini";
@@ -33,7 +33,7 @@ export class TranscriptorOpenAI implements Transcriptor {
     datos.append("language", "es");
     // El truco que más acierto da: los nombres de los alimentos como contexto.
     if (vocabulario.length > 0) {
-      datos.append("prompt", `Registro de comidas. Alimentos: ${vocabulario.join(", ")}.`.slice(0, MAX_PISTA));
+      datos.append("prompt", `${PREFIJO_PISTA} ${vocabulario.join(", ")}.`.slice(0, MAX_PISTA));
     }
     let respuesta: Response;
     try {
@@ -65,6 +65,8 @@ export class AdaptadorOpenAI implements ProveedorLLM {
         headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model: MODELO_CHAT,
+          // Separar unas líneas no necesita razonar: menos espera.
+          reasoning_effort: "low",
           messages: [
             { role: "system", content: sistema },
             { role: "user", content: usuario },
@@ -78,9 +80,11 @@ export class AdaptadorOpenAI implements ProveedorLLM {
     }
     if (!respuesta.ok) throw await errorDeOpenAI(respuesta, "interpretar");
     const cuerpo = (await respuesta.json().catch(() => null)) as {
-      choices?: { message?: { content?: string | null; refusal?: string | null } }[];
+      choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[];
     } | null;
-    const mensaje = cuerpo?.choices?.[0]?.message;
+    const eleccion = cuerpo?.choices?.[0];
+    const mensaje = eleccion?.message;
+    if (eleccion?.finish_reason === "length") throw new ErrorLLM("El dictado es demasiado largo");
     if (mensaje?.refusal) throw new ErrorLLM("El modelo no quiso interpretar el dictado");
     try {
       return JSON.parse(mensaje?.content ?? "");
