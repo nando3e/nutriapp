@@ -12,9 +12,9 @@
 
 ## 3. Dominio de la voz
 
-- [ ] 3.1 `src/dominio/cantidades.ts`: números en español (cifras, palabras, «medio», «kilo») → cantidad + unidad según `unitType`; tests con los escenarios de la spec
-- [ ] 3.2 `src/dominio/coincidencias.ts`: normalizar y puntuar alimentos, mejor + 3 alternativas, sin coincidencia; tests
-- [ ] 3.3 `src/dominio/comidas.ts`: comida dicha → id de MEALS, con la actual por defecto; tests
+- [x] 3.1 `src/dominio/cantidades.ts`: números en español (cifras, palabras, «medio», «kilo») → cantidad + unidad según `unitType`; tests con los escenarios de la spec
+- [x] 3.2 `src/dominio/coincidencias.ts`: normalizar y puntuar alimentos, mejor + 3 alternativas, sin coincidencia; tests
+- [x] 3.3 `src/dominio/comidas.ts`: comida dicha → id de MEALS, con la actual por defecto; tests
 
 ## 4. LLM y endpoint
 
@@ -27,4 +27,4 @@
 - [ ] 5.2 `ModalVoz.tsx`: texto, filas editables, kcal, aceptar/descartar, filas sin coincidencia bloqueadas
 - [ ] 5.3 Integrar en `AddFoodForm` (solo con clave de OpenAI) y probar en el navegador
 
-Siguiente: task 3.1 — parser de cantidades en español; base de tests, cifrado y claves por usuario ya están.
+Siguiente: task 4.1 — contrato LLM y adaptadores; dominio de la voz (cantidades, coincidencias, comidas) hecho con tests.
