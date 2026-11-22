@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { avisoDeModelo, type IdModelo } from "@/dominio/modelos";
 
 type Proveedor = "openai" | "anthropic";
 type EstadoClave = { proveedor: Proveedor; configurada: boolean; legible: boolean; final: string | null };
@@ -28,11 +29,20 @@ export function ClavesApi() {
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [modelos, setModelos] = useState<Modelo[]>([]);
   const [modeloVoz, setModeloVoz] = useState("");
+  const [guardandoModelo, setGuardandoModelo] = useState(false);
+  // Hasta saber qué claves hay no se avisa de que falta ninguna.
+  const [clavesCargadas, setClavesCargadas] = useState(false);
 
   useEffect(() => {
     fetch("/api/claves")
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setEstado)
+      .then((r) => {
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then((e: EstadoClave[]) => {
+        setEstado(e);
+        setClavesCargadas(true);
+      })
       .catch(() => setEstado([]));
     fetch("/api/preferencias")
       .then((r) => (r.ok ? r.json() : null))
@@ -45,16 +55,22 @@ export function ClavesApi() {
   }, []);
 
   const usable = (p: Proveedor) => estado.some((e) => e.proveedor === p && e.configurada && e.legible);
+  const avisoModelo = avisoDeModelo(
+    modeloVoz,
+    clavesCargadas ? { anthropic: usable("anthropic"), openai: usable("openai") } : null
+  );
 
   const cambiarModelo = async (id: string) => {
     const antes = modeloVoz;
     setModeloVoz(id);
     setAviso(null);
+    setGuardandoModelo(true);
     const r = await fetch("/api/preferencias", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ modeloVoz: id }),
     }).catch(() => null);
+    setGuardandoModelo(false);
     if (!r?.ok) {
       setModeloVoz(antes);
       setAviso({ tipo: "error", texto: "No se pudo guardar el modelo" });
@@ -63,7 +79,6 @@ export function ClavesApi() {
     setAviso({ tipo: "ok", texto: "Modelo guardado" });
   };
 
-  const elegido = modelos.find((m) => m.id === modeloVoz);
 
   const responder = async (r: Response, ok: string) => {
     const datos = await r.json().catch(() => null);
@@ -176,20 +191,17 @@ export function ClavesApi() {
             id="modelo-voz"
             value={modeloVoz}
             onChange={(ev) => cambiarModelo(ev.target.value)}
+            disabled={guardandoModelo}
             className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/[0.08] text-white text-sm focus:border-white/20 focus:outline-none"
           >
             {modelos.map((m) => (
               <option key={m.id} value={m.id} className="bg-neutral-900">
                 {m.nombre} — {m.nota}
-                {usable(m.proveedor) ? "" : ` (falta clave de ${INFO[m.proveedor].nombre})`}
+                {avisoModelo.sufijo(m.id as IdModelo)}
               </option>
             ))}
           </select>
-          <p className="text-xs text-white/40">
-            {elegido && !usable(elegido.proveedor)
-              ? `Sin clave de ${INFO[elegido.proveedor].nombre} se usará el modelo de la otra clave que tengas.`
-              : "La transcripción siempre la hace Whisper con tu clave de OpenAI."}
-          </p>
+          <p className="text-xs text-white/40">{avisoModelo.texto}</p>
         </div>
       )}
     </section>

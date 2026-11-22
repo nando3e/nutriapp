@@ -105,8 +105,9 @@ El usuario SHALL poder elegir en Perfil, con un desplegable, qué modelo
 interpreta sus dictados: Claude Haiku 5.5 (por defecto), Claude Sonnet 5.5,
 Claude Opus 5.5 u OpenAI GPT-5 mini. Si no tiene clave del proveedor del
 modelo elegido, SHALL usarse Claude Haiku 5.5 si tiene clave de Anthropic y
-GPT-5 mini si solo tiene la de OpenAI. Si la respuesta del modelo no cumple el
-formato esperado, el sistema SHALL mostrar un error y MUST NOT inventar filas.
+GPT-5 mini si solo tiene la de OpenAI, y el modal SHALL indicar con qué modelo
+se interpretó. Si la respuesta del modelo no cumple el formato esperado, el
+sistema SHALL mostrar un error y MUST NOT inventar filas.
 
 #### Scenario: Por defecto Haiku
 - **WHEN** el usuario tiene claves de OpenAI y Anthropic y no ha elegido
@@ -115,5 +116,6 @@ formato esperado, el sistema SHALL mostrar un error y MUST NOT inventar filas.
 
 #### Scenario: Elegido sin su clave
 - **WHEN** el usuario eligió Claude Sonnet 5.5 pero solo tiene clave de OpenAI
-- **THEN** el desplegable avisa de que falta la clave de Anthropic y el
-  dictado lo interpreta GPT-5 mini
+- **THEN** el desplegable avisa de que falta la clave de Anthropic, el
+  dictado lo interpreta GPT-5 mini y el modal dice «Interpretado con OpenAI
+  GPT-5 mini»

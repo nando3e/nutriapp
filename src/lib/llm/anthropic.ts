@@ -1,32 +1,47 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ErrorLLM, type PeticionJSON, type ProveedorLLM } from "./contrato";
+import { admiteFallback } from "../../dominio/modelos";
 
-// Haiku 5.5 no tiene fallback en servidor: con él, el parámetro sobra.
-const CON_FALLBACK = new Set(["claude-opus-5-5", "claude-sonnet-5-5"]);
+/** El cuerpo de la petición, aparte para poder comprobarlo sin red. */
+export function parametrosAnthropic(
+  modelo: string,
+  { sistema, usuario, esquema }: PeticionJSON
+): Anthropic.Beta.MessageCreateParamsNonStreaming {
+  return {
+    model: modelo,
+    max_tokens: 4000,
+    // En los modelos que lo tienen, si el modelo rechaza la petición, la API
+    // la repite en otro. Cuáles lo tienen está en MODELOS.
+    ...(admiteFallback(modelo) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+    // Extraer cuatro campos de una frase no necesita pensar mucho.
+    output_config: { effort: "low", format: { type: "json_schema", schema: esquema } },
+    system: sistema,
+    messages: [{ role: "user", content: usuario }],
+  };
+}
+
+/** Texto de la respuesta; si hubo fallback, solo lo del modelo que respondió. */
+export function textoDeRespuesta(contenido: readonly Anthropic.Beta.BetaContentBlock[]): string {
+  const ultimoFallback = contenido.map((b) => b.type).lastIndexOf("fallback");
+  return contenido
+    .slice(ultimoFallback + 1)
+    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("");
+}
 
 export class AdaptadorAnthropic implements ProveedorLLM {
   readonly nombre = "anthropic" as const;
   private cliente: Anthropic;
 
-  constructor(apiKey: string, private modelo: string) {
+  constructor(apiKey: string, readonly modelo: string) {
     this.cliente = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 1 });
   }
 
-  async extraerJSON({ sistema, usuario, esquema }: PeticionJSON): Promise<unknown> {
+  async extraerJSON(peticion: PeticionJSON): Promise<unknown> {
     let respuesta: Anthropic.Beta.BetaMessage;
     try {
-      respuesta = await this.cliente.beta.messages.create({
-        model: this.modelo,
-        max_tokens: 4000,
-        // Si el modelo rechaza la petición, la API la repite en otro modelo.
-        ...(CON_FALLBACK.has(this.modelo)
-          ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
-          : {}),
-        // Extraer cuatro campos de una frase no necesita pensar mucho.
-        output_config: { effort: "low", format: { type: "json_schema", schema: esquema } },
-        system: sistema,
-        messages: [{ role: "user", content: usuario }],
-      });
+      respuesta = await this.cliente.beta.messages.create(parametrosAnthropic(this.modelo, peticion));
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
         throw new ErrorLLM("La clave de Anthropic no es válida");
@@ -42,11 +57,9 @@ export class AdaptadorAnthropic implements ProveedorLLM {
     }
 
     if (respuesta.stop_reason === "refusal") throw new ErrorLLM("El modelo no quiso interpretar el dictado");
-    if (respuesta.stop_reason === "max_tokens") throw new ErrorLLM("El dictado es demasiado largo");
-    const texto = respuesta.content
-      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join("");
+    // El tope incluye lo que el modelo piensa: no siempre es culpa del dictado.
+    if (respuesta.stop_reason === "max_tokens") throw new ErrorLLM("El modelo se quedó sin espacio para responder");
+    const texto = textoDeRespuesta(respuesta.content);
     try {
       return JSON.parse(texto);
     } catch {

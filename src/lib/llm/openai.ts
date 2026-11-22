@@ -54,7 +54,7 @@ export class TranscriptorOpenAI implements Transcriptor {
 
 export class AdaptadorOpenAI implements ProveedorLLM {
   readonly nombre = "openai" as const;
-  constructor(private apiKey: string, private modelo: string) {}
+  constructor(private apiKey: string, readonly modelo: string) {}
 
   async extraerJSON({ sistema, usuario, esquema, nombre }: PeticionJSON): Promise<unknown> {
     let respuesta: Response;

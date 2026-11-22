@@ -61,7 +61,7 @@ export function AddFoodForm({ dateStr }: { dateStr: string; userId: string }) {
   const [vozDisponible, setVozDisponible] = useState(false);
   const [interpretando, setInterpretando] = useState(false);
   const [errorVoz, setErrorVoz] = useState<string | null>(null);
-  const [dictado, setDictado] = useState<{ texto: string; lineas: LineaVoz[] } | null>(null);
+  const [dictado, setDictado] = useState<{ texto: string; lineas: LineaVoz[]; modelo: string } | null>(null);
   useEffect(() => {
     fetch("/api/claves")
       .then((r) => (r.ok ? r.json() : []))
@@ -87,7 +87,7 @@ export function AddFoodForm({ dateStr }: { dateStr: string; userId: string }) {
         setErrorVoz(cuerpo?.error ?? "No se pudo interpretar el dictado");
         return;
       }
-      setDictado({ texto: cuerpo.texto, lineas: cuerpo.lineas });
+      setDictado({ texto: cuerpo.texto, lineas: cuerpo.lineas, modelo: cuerpo.modelo ?? "" });
     } catch {
       setErrorVoz("No se pudo enviar el dictado");
     } finally {
@@ -168,6 +168,7 @@ export function AddFoodForm({ dateStr }: { dateStr: string; userId: string }) {
       {dictado && (
         <ModalVoz
           texto={dictado.texto}
+          modelo={dictado.modelo}
           lineas={dictado.lineas}
           alimentos={foods}
           dateStr={dateStr}

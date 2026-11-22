@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { elegirModelo, MODELO_POR_DEFECTO } from "./modelos";
+import { admiteFallback, avisoDeModelo, elegirModelo, MODELO_POR_DEFECTO } from "./modelos";
 
 test("por defecto Haiku", () => {
   assert.equal(MODELO_POR_DEFECTO, "claude-haiku-5-5");
@@ -26,4 +26,24 @@ test("un id desconocido cae en el por defecto", () => {
 
 test("sin claves no hay modelo", () => {
   assert.equal(elegirModelo("claude-haiku-5-5", {}), null);
+});
+
+test("solo Opus y Sonnet llevan fallback en servidor", () => {
+  assert.equal(admiteFallback("claude-haiku-5-5"), false);
+  assert.equal(admiteFallback("claude-sonnet-5-5"), true);
+  assert.equal(admiteFallback("claude-opus-5-5"), true);
+  assert.equal(admiteFallback("gpt-5-mini"), false);
+});
+
+test("aviso: elegido sin su clave dice qué se usará", () => {
+  const a = avisoDeModelo("claude-sonnet-5-5", { anthropic: false, openai: true });
+  assert.match(a.texto, /Sin clave de Anthropic se usará OpenAI GPT-5 mini/);
+  assert.equal(a.sufijo("claude-opus-5-5"), " (falta clave de Anthropic)");
+  assert.equal(a.sufijo("gpt-5-mini"), "");
+});
+
+test("aviso: mientras no se saben las claves no se acusa a nadie", () => {
+  const a = avisoDeModelo("claude-sonnet-5-5", null);
+  assert.doesNotMatch(a.texto, /Sin clave/);
+  assert.equal(a.sufijo("claude-opus-5-5"), "");
 });

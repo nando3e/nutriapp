@@ -1,5 +1,6 @@
 "use client";
 
+import { nombreDeModelo } from "@/dominio/modelos";
 import { useMemo, useState } from "react";
 import { cantidadParaAlimento } from "@/dominio/cantidades";
 import { COMIDAS, ETIQUETAS_COMIDA, type Comida } from "@/dominio/comidas";
@@ -37,6 +38,7 @@ function factor(alimento: Alimento, cantidad: number) {
 /** Lo que se entendió del dictado, editable antes de registrar nada. */
 export function ModalVoz({
   texto,
+  modelo,
   lineas,
   alimentos,
   dateStr,
@@ -44,6 +46,8 @@ export function ModalVoz({
   onGuardado,
 }: {
   texto: string;
+  /** Con qué se interpretó: el respaldo sin clave no debe ser silencioso. */
+  modelo: string;
   lineas: LineaVoz[];
   alimentos: Alimento[];
   dateStr: string;
@@ -146,6 +150,7 @@ export function ModalVoz({
         <div>
           <h2 id="titulo-voz" className="text-sm font-medium text-white">¿Es esto lo que quieres registrar?</h2>
           <p className="mt-2 text-sm text-white/60 italic">«{texto}»</p>
+          {modelo && <p className="mt-1 text-[11px] text-white/30">Interpretado con {nombreDeModelo(modelo)}</p>}
         </div>
 
         {filas.length === 0 ? (

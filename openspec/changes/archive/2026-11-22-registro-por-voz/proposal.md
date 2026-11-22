@@ -25,8 +25,8 @@ arroz» es más rápido, sobre todo desde el móvil.
   arriba fija la grabación), como en happydogApp. Solo aparece si el usuario
   tiene clave de OpenAI.
 - **Interpretación**: Whisper (OpenAI) transcribe con los nombres de los
-  alimentos del usuario como pista; un LLM (Anthropic si hay clave, si no
-  OpenAI) separa el texto en líneas `{comida, alimento dicho, cantidad dicha,
+  alimentos del usuario como pista; un LLM (el que elija el usuario en Perfil,
+  Claude Haiku 5.5 por defecto; ver design §6) separa el texto en líneas `{comida, alimento dicho, cantidad dicha,
   unidad dicha}`. El dominio convierte la cantidad («ciento veinte» → 120 g)
   y busca la coincidencia más exacta entre los alimentos del usuario, sin LLM.
 - **Modal de confirmación**: muestra el texto transcrito y una fila por

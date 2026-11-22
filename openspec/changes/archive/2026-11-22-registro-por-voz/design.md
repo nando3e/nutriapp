@@ -41,6 +41,15 @@ navegador al aceptar, una llamada a `/api/food-logs` por fila (el endpoint
 existente, con su validación y recálculo del snapshot). Si una falla, el modal
 lo dice y deja las filas no guardadas.
 
+### 6. Modelo elegible (añadido tras el primer despliegue)
+Fernando pidió Haiku para gastar menos y poder elegir. `src/dominio/modelos.ts`
+lista los modelos (Haiku 5.5 por defecto, Sonnet 5.5, Opus 5.5, GPT-5 mini) y
+cuáles llevan fallback en servidor. La preferencia va en la tabla
+`user_preferencias` (no en `profiles`, que es el perfil nutricional). Sin
+clave del proveedor elegido: Haiku si hay clave de Anthropic, si no GPT-5 mini;
+el modal dice con qué se interpretó. Haiku 5.5 no tiene fallback en servidor:
+no se le envía `fallbacks` ni el beta.
+
 ### 5. Tests
 `node --import tsx --test` sobre `src/**/*.test.ts`. Solo dominio y cifrado
 (funciones puras, sin alias `@/`).
