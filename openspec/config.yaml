@@ -1,0 +1,23 @@
+schema: spec-driven
+
+context: |
+  NutriApp: registro diario de comidas, actividad y peso con macros y balance
+  calórico. Multiusuario (registro con email; superadmin por env).
+
+  Stack: Next.js 14 (app router) + TypeScript + NextAuth (credentials) +
+  Drizzle ORM sobre Postgres + Tailwind. Migraciones SQL en drizzle/*.sql que
+  se aplican solas al arrancar (src/instrumentation.ts, orden alfabético).
+  Despliegue: Docker en Dokploy. Todo el código, nombres y UI en español.
+
+  Convenciones duras: dominio (src/dominio/) puro, sin LLM ni HTTP ni BD, con
+  tests node:test; contrato propio de LLM con dos adaptadores (Anthropic y
+  OpenAI), sin SDKs de agentes; credenciales de terceros por usuario, en BD
+  cifradas con CLAVE_MAESTRA (única variable de entorno del cifrado); nada se
+  escribe en el día sin confirmación del usuario.
+
+rules:
+  proposal:
+    - Abrir con "## Petición original" (mensaje del usuario, textual)
+    - Incluir sección de "Fuera de alcance"
+  tasks:
+    - Tareas cerradas y verificables, cada una con su test

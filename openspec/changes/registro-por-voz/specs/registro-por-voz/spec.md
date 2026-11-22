@@ -1,0 +1,86 @@
+## ADDED Requirements
+
+### Requirement: Dictar desde Añadir comida
+El formulario «Añadir comida» SHALL ofrecer un micrófono de mantener pulsado
+cuando el usuario tenga clave de OpenAI. Al soltar, el audio SHALL
+transcribirse con Whisper usando los nombres de los alimentos del usuario
+como pista de vocabulario. Deslizar hacia arriba SHALL fijar la grabación y
+permitir descartarla.
+
+#### Scenario: Dictado normal
+- **WHEN** el usuario mantiene pulsado el micrófono, dice «ciento veinte de
+  pavo» y suelta
+- **THEN** se abre el modal de confirmación con el texto transcrito
+
+### Requirement: Cantidades dichas en palabras
+El sistema SHALL convertir la cantidad dicha a número en el dominio, sin LLM,
+aceptando cifras y números en palabras en español. Sin unidad dicha, la
+cantidad SHALL ser gramos si el alimento se mide en gramos y unidades si se
+mide por unidades; «kilo/kilos» SHALL multiplicar por 1000.
+
+#### Scenario: Ciento veinte de pavo
+- **WHEN** se dicta «ciento veinte de pavo» y la coincidencia es un alimento
+  en gramos
+- **THEN** la fila propone 120 g
+
+#### Scenario: Medio kilo
+- **WHEN** se dicta «medio kilo de patata»
+- **THEN** la fila propone 500 g
+
+#### Scenario: Unidades
+- **WHEN** se dicta «dos huevos» y el alimento «Huevo» se mide por unidades
+- **THEN** la fila propone 2 unidades
+
+### Requirement: Comida del día dicha
+El sistema SHALL asignar cada línea a la comida dicha (desayuno, media
+mañana, comida, merienda, cena, extra). Si no se dice, SHALL usar la comida
+seleccionada en el formulario.
+
+#### Scenario: Varias líneas con comida dicha
+- **WHEN** se dicta «en la cena ciento veinte de pavo y ochenta de arroz»
+- **THEN** el modal muestra dos filas, ambas en Cena, con 120 g y 80 g
+
+### Requirement: Coincidencia más exacta entre los alimentos existentes
+Para cada línea, el sistema SHALL proponer el alimento del usuario con mayor
+puntuación de coincidencia y SHALL ofrecer hasta 3 alternativas más la lista
+completa. Si ningún alimento coincide, la fila SHALL marcarse «sin
+coincidencia» y MUST NOT registrarse hasta que el usuario elija uno o la
+quite.
+
+#### Scenario: Nombre parcial
+- **WHEN** se dicta «pavo» y el usuario tiene «Pechuga de pavo» y «Pavo
+  braseado» y «Arroz»
+- **THEN** se propone uno de los dos de pavo y el otro aparece como
+  alternativa; «Arroz» no se propone
+
+#### Scenario: Sin coincidencia
+- **WHEN** se dicta un alimento que no se parece a ninguno del usuario
+- **THEN** la fila aparece como «sin coincidencia» y el botón Aceptar no la
+  registra mientras siga así
+
+### Requirement: Confirmar antes de registrar
+Interpretar un dictado MUST NOT escribir nada en el día. El modal SHALL
+permitir editar alimento, cantidad y comida de cada fila, quitar filas,
+ver las kcal recalculadas y, al aceptar, registrar todas las filas válidas en
+el día que se está viendo. Descartar SHALL cerrar sin escribir.
+
+#### Scenario: Editar la cantidad y aceptar
+- **WHEN** el modal propone 120 g de pavo, el usuario lo cambia a 150 y pulsa
+  Aceptar
+- **THEN** se registra 150 g de ese alimento en la comida indicada del día
+  visto
+
+#### Scenario: Descartar
+- **WHEN** el usuario pulsa Descartar
+- **THEN** no se crea ningún registro
+
+### Requirement: Proveedor de interpretación
+La interpretación del texto SHALL hacerse con Anthropic si el usuario tiene
+clave de Anthropic y con OpenAI en caso contrario. Si la respuesta del modelo
+no cumple el formato esperado, el sistema SHALL mostrar un error y MUST NOT
+inventar filas.
+
+#### Scenario: Solo clave de OpenAI
+- **WHEN** el usuario solo tiene clave de OpenAI y dicta
+- **THEN** transcripción e interpretación van por OpenAI y el modal se abre
+  igual

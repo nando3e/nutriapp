@@ -55,6 +55,7 @@ Abrir [http://localhost:3000](http://localhost:3000). El primer login con `SUPER
 | `DATABASE_URL` | Sí | URL de conexión Postgres (ej. `postgresql://user:pass@host:5400/NutriApp`) |
 | `NEXTAUTH_URL` | Sí (prod) | URL pública de la app (ej. `https://nutriapp.tudominio.com`) |
 | `NEXTAUTH_SECRET` | Sí (prod) | Secreto para firmar sesiones (generar uno aleatorio) |
+| `CLAVE_MAESTRA` | Para la voz | Cifra las claves de API de cada usuario (no es una API key de consumo). `openssl rand -base64 32` |
 | `SUPERADMIN_EMAIL` | Sí | Email del superadmin |
 | `SUPERADMIN_PASSWORD` | Sí | Contraseña del superadmin (no requiere verificación) |
 | `RESEND_API_KEY` | Para emails | API key de Resend para verificación e invitaciones |

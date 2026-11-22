@@ -24,6 +24,7 @@ Añádelas en la ficha de tu aplicación (Variables / Environment):
 | `DATABASE_URL` | `postgresql://user:pass@host:5400/NutriApp` | URL de tu Postgres |
 | `NEXTAUTH_URL` | `https://nutriapp.tudominio.com` | URL pública de la app |
 | `NEXTAUTH_SECRET` | `una-cadena-larga-aleatoria` | Generar con `openssl rand -base64 32` |
+| `CLAVE_MAESTRA` | `(32 bytes en base64)` | Cifra las claves de API que cada usuario guarda en Perfil. No es una API key de consumo. Generar con `openssl rand -base64 32`; si cambia, los usuarios vuelven a guardar sus claves |
 | `SUPERADMIN_EMAIL` | `admin@tudominio.com` | Login superadmin |
 | `SUPERADMIN_PASSWORD` | `***` | Contraseña superadmin |
 | `RESEND_API_KEY` | `re_xxxx` | Para enviar emails |

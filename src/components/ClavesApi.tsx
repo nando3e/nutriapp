@@ -1,0 +1,132 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+type Proveedor = "openai" | "anthropic";
+type EstadoClave = { proveedor: Proveedor; configurada: boolean; final: string | null };
+
+const INFO: Record<Proveedor, { nombre: string; uso: string; placeholder: string }> = {
+  openai: {
+    nombre: "OpenAI",
+    uso: "Obligatoria para la entrada por voz (transcripción con Whisper).",
+    placeholder: "sk-…",
+  },
+  anthropic: {
+    nombre: "Anthropic",
+    uso: "Opcional. Si está, interpreta lo dictado; si no, lo hace OpenAI.",
+    placeholder: "sk-ant-…",
+  },
+};
+
+/** Configuración de las claves de API del usuario. Nunca recibe la clave
+ *  guardada: solo si está y sus últimos 4 caracteres. */
+export function ClavesApi() {
+  const [estado, setEstado] = useState<EstadoClave[]>([]);
+  const [borradores, setBorradores] = useState<Record<Proveedor, string>>({ openai: "", anthropic: "" });
+  const [ocupado, setOcupado] = useState<Proveedor | null>(null);
+  const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/claves")
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setEstado)
+      .catch(() => setEstado([]));
+  }, []);
+
+  const responder = async (r: Response, ok: string) => {
+    const datos = await r.json().catch(() => null);
+    if (!r.ok) {
+      setAviso({ tipo: "error", texto: datos?.error ?? "No se pudo guardar" });
+      return false;
+    }
+    setEstado(datos);
+    setAviso({ tipo: "ok", texto: ok });
+    return true;
+  };
+
+  const guardar = async (proveedor: Proveedor) => {
+    const clave = borradores[proveedor].trim();
+    if (!clave) return;
+    setOcupado(proveedor);
+    setAviso(null);
+    const r = await fetch("/api/claves", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ proveedor, clave }),
+    });
+    if (await responder(r, `Clave de ${INFO[proveedor].nombre} guardada`)) {
+      setBorradores((b) => ({ ...b, [proveedor]: "" }));
+    }
+    setOcupado(null);
+  };
+
+  const borrar = async (proveedor: Proveedor) => {
+    setOcupado(proveedor);
+    setAviso(null);
+    const r = await fetch(`/api/claves?proveedor=${proveedor}`, { method: "DELETE" });
+    await responder(r, `Clave de ${INFO[proveedor].nombre} borrada`);
+    setOcupado(null);
+  };
+
+  return (
+    <section className="max-w-md rounded-2xl border border-white/[0.06] bg-white/[0.03] p-4 sm:p-5 space-y-4">
+      <div>
+        <h2 className="text-sm font-medium text-white/80">Configuración · claves de API</h2>
+        <p className="text-xs text-white/40 mt-1">
+          Son tuyas: solo se usan para tus dictados. Se guardan cifradas y no se vuelven a mostrar.
+        </p>
+      </div>
+      {aviso && (
+        <p
+          className={`p-3 rounded-xl text-xs ${
+            aviso.tipo === "ok" ? "bg-emerald-500/20 text-emerald-400" : "bg-red-500/20 text-red-400"
+          }`}
+        >
+          {aviso.texto}
+        </p>
+      )}
+      {(Object.keys(INFO) as Proveedor[]).map((proveedor) => {
+        const e = estado.find((x) => x.proveedor === proveedor);
+        return (
+          <div key={proveedor} className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm text-white">{INFO[proveedor].nombre}</span>
+              <span className={`text-xs ${e?.configurada ? "text-emerald-400" : "text-white/40"}`}>
+                {e?.configurada ? `configurada · …${e.final}` : "sin configurar"}
+              </span>
+            </div>
+            <p className="text-xs text-white/40">{INFO[proveedor].uso}</p>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                autoComplete="off"
+                value={borradores[proveedor]}
+                onChange={(ev) => setBorradores((b) => ({ ...b, [proveedor]: ev.target.value }))}
+                placeholder={e?.configurada ? "Pegar una nueva para sustituirla" : INFO[proveedor].placeholder}
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white/[0.06] border border-white/[0.08] text-white text-sm placeholder-white/30 focus:border-white/20 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => guardar(proveedor)}
+                disabled={ocupado === proveedor || !borradores[proveedor].trim()}
+                className="px-4 py-2 rounded-full bg-emerald-500/90 text-white text-sm font-medium hover:bg-emerald-400 disabled:opacity-40"
+              >
+                Guardar
+              </button>
+              {e?.configurada && (
+                <button
+                  type="button"
+                  onClick={() => borrar(proveedor)}
+                  disabled={ocupado === proveedor}
+                  className="px-3 py-2 rounded-full bg-white/[0.06] text-white/60 text-sm hover:text-red-400 disabled:opacity-40"
+                >
+                  Borrar
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}

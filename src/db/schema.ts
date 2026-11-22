@@ -137,6 +137,18 @@ export const weightLogs = pgTable("weight_logs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const userApiKeys = pgTable("user_api_keys", {
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  proveedor: varchar("proveedor", { length: 20 }).notNull(), // 'openai' | 'anthropic'
+  valorCifrado: text("valor_cifrado").notNull(),
+  final: varchar("final", { length: 8 }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.userId, t.proveedor] }),
+}));
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Profile = typeof profiles.$inferSelect;
