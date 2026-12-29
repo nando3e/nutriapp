@@ -49,7 +49,7 @@ async function escribirUnaVez(
         const [previa] = await tx.select().from(idempotencia).where(esta);
         if (previa.huella !== huella) {
           throw new ErrorNegocio(
-            "No se ha registrado nada: esa clave_idempotencia ya se usó para otro registro. Usa una nueva",
+            "No se ha registrado nada: esa clave_idempotencia ya se usó con otro contenido. Mira ver_dia por si ya está apuntado antes de repetir con una clave nueva",
             409
           );
         }
@@ -61,7 +61,8 @@ async function escribirUnaVez(
     if (clave) await tx.update(idempotencia).set({ ids }).where(esta);
     return { repetido: false, ids };
   });
-  await computeAndSaveDaySnapshot(userId, date);
+  // Un reintento no ha escrito nada: recalcular pisaría las kcal de un día cerrado.
+  if (!resultado.repetido) await computeAndSaveDaySnapshot(userId, date);
   return resultado;
 }
 

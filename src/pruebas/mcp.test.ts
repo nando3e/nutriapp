@@ -113,7 +113,7 @@ describe("MCP contra Postgres", { skip: omitir }, () => {
     assert.equal(repetida.ya_registrado, true);
     assert.equal(repetida.registro_ids.length, 3);
     const otra = { ...args, manuales: [{ nombre: "Lentejas", kcal: 600, comida: "comida" }] };
-    assert.match((await usar(c, "registrar_comidas", otra)).error, /ya se usó para otro registro/);
+    assert.match((await usar(c, "registrar_comidas", otra)).error, /ya se usó con otro contenido/);
     const dia = await usar(c, "ver_dia", { fecha: "2026-12-01" });
     assert.equal(dia.comidas.length, 3);
     assert.equal(dia.totales.kcal, 120 + 160 + 30);
@@ -249,10 +249,16 @@ describe("MCP contra Postgres", { skip: omitir }, () => {
     const [abierto, cerrado] = ["2026-11-02", "2026-11-01"];
     for (const fecha of [abierto, cerrado]) {
       const del_catalogo = [{ alimento_id: id, cantidad: 100, medida: "gramos", comida: "cena" }];
-      await usar(c, "registrar_comidas", { fecha, del_catalogo });
+      await usar(c, "registrar_comidas", { fecha, del_catalogo, clave_idempotencia: `quinoa-${fecha}` });
     }
     await usar(c, "cerrar_dia", { fecha: cerrado });
     await usar(c, "editar_alimento", { alimento_id: id, kcal: 300 });
+    // Un reintento tardío tampoco recalcula el día cerrado.
+    await usar(c, "registrar_comidas", {
+      fecha: cerrado,
+      del_catalogo: [{ alimento_id: id, cantidad: 100, medida: "gramos", comida: "cena" }],
+      clave_idempotencia: `quinoa-${cerrado}`,
+    });
     for (const [fecha, kcal] of [[abierto, 300], [cerrado, 100]] as const) {
       assert.equal((await usar(c, "ver_dia", { fecha })).totales.kcal, kcal);
       assert.equal((await usar(c, "ver_resumen", { desde: fecha, hasta: fecha })).kcal_ingeridas, kcal);
