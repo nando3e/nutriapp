@@ -1,5 +1,6 @@
 import {
   pgTable,
+  char,
   text,
   timestamp,
   uuid,
@@ -156,6 +157,29 @@ export const userPreferencias = pgTable("user_preferencias", {
   modeloVoz: varchar("modelo_voz", { length: 40 }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const agenteTokens = pgTable("agente_tokens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  nombre: varchar("nombre", { length: 60 }).notNull(),
+  permiso: varchar("permiso", { length: 20 }).notNull(), // 'lectura' | 'escritura'
+  tokenHash: char("token_hash", { length: 64 }).notNull().unique(),
+  final: varchar("final", { length: 8 }).notNull(),
+  ultimoUso: timestamp("ultimo_uso", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const idempotencia = pgTable("idempotencia", {
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  clave: varchar("clave", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.userId, t.clave] }),
+}));
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;

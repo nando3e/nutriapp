@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatDecimal } from "@/lib/format";
 import { mifflinStJeor, ageFromBirthDate } from "@/lib/tmb";
 import { ClavesApi } from "@/components/ClavesApi";
+import { AccesoAgentes } from "@/components/AccesoAgentes";
 
 type Profile = {
   name: string | null;
@@ -362,6 +363,7 @@ export default function ProfilePage() {
         </button>
       </form>
       <ClavesApi />
+      <AccesoAgentes />
       <p className="text-sm text-white/50">
         <Link href="/dashboard" className="text-emerald-400 hover:underline">
           ← Volver

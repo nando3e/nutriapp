@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
 import { db } from "@/db";
-import { profiles, weightLogs } from "@/db/schema";
-import { eq, desc } from "drizzle-orm";
+import { profiles } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { verPerfil } from "@/servicios/perfil";
 
 const updateSchema = z.object({
   name: z.string().optional().nullable(),
@@ -25,21 +26,7 @@ export async function GET() {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
-  const [p] = await db
-    .select()
-    .from(profiles)
-    .where(eq(profiles.userId, session.user.id))
-    .limit(1);
-
-  const [latestWeight] = await db
-    .select({ weightKg: weightLogs.weightKg, date: weightLogs.date })
-    .from(weightLogs)
-    .where(eq(weightLogs.userId, session.user.id))
-    .orderBy(desc(weightLogs.date))
-    .limit(1);
-
-  const out = p ? { ...p, latestWeightKg: latestWeight?.weightKg ?? null, latestWeightDate: latestWeight?.date ?? null } : null;
-  return NextResponse.json(out);
+  return NextResponse.json(await verPerfil(session.user.id));
 }
 
 export async function PATCH(req: Request) {
