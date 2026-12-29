@@ -109,7 +109,11 @@ describe("MCP contra Postgres", { skip: omitir }, () => {
       clave_idempotencia: "cena-1-diciembre",
     };
     assert.equal((await usar(c, "registrar_comidas", args)).registro_ids.length, 3);
-    assert.deepEqual(await usar(c, "registrar_comidas", args), { ya_registrado: true });
+    const repetida = await usar(c, "registrar_comidas", args);
+    assert.equal(repetida.ya_registrado, true);
+    assert.equal(repetida.registro_ids.length, 3);
+    const otra = { ...args, manuales: [{ nombre: "Lentejas", kcal: 600, comida: "comida" }] };
+    assert.match((await usar(c, "registrar_comidas", otra)).error, /ya se usó para otro registro/);
     const dia = await usar(c, "ver_dia", { fecha: "2026-12-01" });
     assert.equal(dia.comidas.length, 3);
     assert.equal(dia.totales.kcal, 120 + 160 + 30);
@@ -175,14 +179,19 @@ describe("MCP contra Postgres", { skip: omitir }, () => {
     const c = await conectar(await tokens.crearToken(ana, "a", "escritura"));
     const fecha = "2026-12-04";
     const manual = { fecha, manuales: [{ nombre: "Pan", kcal: 90, comida: "comida" }] };
-    const { registro_ids } = await usar(c, "registrar_comidas", manual);
+    const conClave = { ...manual, clave_idempotencia: "antes-de-cerrar" };
+    const { registro_ids } = await usar(c, "registrar_comidas", conClave);
+    const { registro_id } = await usar(c, "registrar_actividad", { fecha, kcal_manuales: 50 });
     await usar(c, "cerrar_dia", { fecha });
     for (const [h, args] of [
       ["registrar_comidas", manual],
       ["borrar_comida", { registro_id: registro_ids[0] }],
       ["registrar_actividad", { fecha, kcal_manuales: 5 }],
       ["registrar_peso", { fecha, kg: 80 }],
+      ["cambiar_cantidad_comida", { registro_id: registro_ids[0], cantidad: 5, medida: "gramos" }],
+      ["borrar_registro_actividad", { registro_id }],
     ] as const) assert.match((await usar(c, h, args)).error, /reabrir_dia/);
+    assert.equal((await usar(c, "registrar_comidas", conClave)).ya_registrado, true);
     await usar(c, "reabrir_dia", { fecha });
     assert.equal((await usar(c, "borrar_comida", { registro_id: registro_ids[0] })).borrado, true);
   });
@@ -215,5 +224,52 @@ describe("MCP contra Postgres", { skip: omitir }, () => {
     assert.equal(perfil.meta_kcal, 2000);
     assert.equal(perfil.fecha_objetivo, "2027-06-01");
     assert.equal(perfil.nombre, "Ana");
+  });
+
+  test("llamadas en paralelo sobre un día nuevo: ninguna falla y queda un solo peso", async () => {
+    const c = await conectar(await tokens.crearToken(ana, "a", "escritura"));
+    const fecha = "2026-12-06";
+    const manual = { fecha, manuales: [{ nombre: "Pan", kcal: 10, comida: "comida" }], clave_idempotencia: "paralela-1" };
+    const r = await Promise.all([
+      ...[80, 81, 82, 83].map((kg) => usar(c, "registrar_peso", { fecha, kg })),
+      ...[1, 2, 3, 4].map(() => usar(c, "registrar_comidas", manual)),
+    ]);
+    assert.deepEqual(r.filter((x) => x.error), []);
+    assert.equal(r.filter((x) => x.ya_registrado).length, 3);
+    const { and, eq } = await import("drizzle-orm");
+    const w = esquema.weightLogs;
+    assert.equal((await bd.db.select().from(w).where(and(eq(w.userId, ana), eq(w.date, fecha)))).length, 1);
+    const cierres = await Promise.all([1, 2, 3].map(() => usar(c, "cerrar_dia", { fecha: "2026-12-07" })));
+    assert.deepEqual(cierres.filter((x) => x.error), []);
+  });
+
+  test("tras editar un alimento, día y resumen coinciden; el día cerrado conserva sus kcal", async () => {
+    const c = await conectar(await tokens.crearToken(ana, "a", "escritura"));
+    const id = await crear(c, "Quinoa", "gramos", 100);
+    const [abierto, cerrado] = ["2026-11-02", "2026-11-01"];
+    for (const fecha of [abierto, cerrado]) {
+      const del_catalogo = [{ alimento_id: id, cantidad: 100, medida: "gramos", comida: "cena" }];
+      await usar(c, "registrar_comidas", { fecha, del_catalogo });
+    }
+    await usar(c, "cerrar_dia", { fecha: cerrado });
+    await usar(c, "editar_alimento", { alimento_id: id, kcal: 300 });
+    for (const [fecha, kcal] of [[abierto, 300], [cerrado, 100]] as const) {
+      assert.equal((await usar(c, "ver_dia", { fecha })).totales.kcal, kcal);
+      assert.equal((await usar(c, "ver_resumen", { desde: fecha, hasta: fecha })).kcal_ingeridas, kcal);
+    }
+    assert.match((await usar(c, "borrar_alimento", { alimento_id: id })).error, /2 registros en el diario \(1 en días cerrados\)/);
+  });
+
+  test("los servicios que usa la web rechazan lo ajeno y la cantidad 0, y dejan editar un día cerrado", async () => {
+    const { registrarActividad, registrarComidas } = await import("@/servicios/registros");
+    const { crearActividad, crearAlimentos } = await import("@/servicios/catalogo");
+    const datos = { name: "Pera", kcalPer100g: 50, unitType: "grams" as const };
+    const [[mio], [ajeno]] = [await crearAlimentos(ana, [datos]), await crearAlimentos(luis, [datos])];
+    const ajena = await crearActividad(luis, { name: "Remo", met: 7 });
+    const f = "2026-12-07"; // cerrado en el test anterior
+    await assert.rejects(registrarComidas(ana, f, [{ foodId: ajeno.id, quantityGrams: 5 }]), /no encontrado/);
+    await assert.rejects(registrarComidas(ana, f, [{ foodId: mio.id, quantityGrams: 0 }]), /mayor que 0/);
+    await assert.rejects(registrarActividad(ana, f, { activityId: ajena.id, durationMinutes: 5 }), /no encontrada/);
+    assert.equal((await registrarComidas(ana, f, [{ foodId: mio.id, quantityGrams: 5 }])).ids.length, 1);
   });
 });

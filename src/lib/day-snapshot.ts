@@ -135,34 +135,12 @@ export async function computeAndSaveDaySnapshot(
 
   const kcalIn = Math.round(totalKcalIn);
 
-  const existing = await db
-    .select({ date: days.date })
-    .from(days)
-    .where(
-      and(eq(days.userId, userId), eq(days.date, dateStr))
-    )
-    .limit(1);
-
+  const snapshot = { snapshotKcalIn: kcalIn, snapshotKcalOut: totalKcalOut };
   try {
-    if (existing.length > 0) {
-      await db
-        .update(days)
-        .set({
-          snapshotKcalIn: kcalIn,
-          snapshotKcalOut: totalKcalOut,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(eq(days.userId, userId), eq(days.date, dateStr))
-        );
-    } else {
-      await db.insert(days).values({
-        userId,
-        date: dateStr,
-        snapshotKcalIn: kcalIn,
-        snapshotKcalOut: totalKcalOut,
-      });
-    }
+    await db
+      .insert(days)
+      .values({ userId, date: dateStr, ...snapshot })
+      .onConflictDoUpdate({ target: [days.userId, days.date], set: { ...snapshot, updatedAt: new Date() } });
   } catch (e: unknown) {
     const err = e as { code?: string; message?: string };
     if (err?.code === "42703" || err?.message?.includes?.("snapshot_kcal")) {

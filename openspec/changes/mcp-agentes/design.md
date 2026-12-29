@@ -12,6 +12,7 @@
 4. **Permiso por ausencia.** Con token de lectura no se registran las
    herramientas de escritura, en vez de comprobarlo en cada una.
 5. **Idempotencia** en tabla propia `(user_id, clave)`, insertada en la misma
-   transacción que el registro: si la clave ya existe, no se escribe nada.
-6. **Día cerrado** se comprueba en las herramientas, no en los servicios: la web
+   transacción que el registro, con una huella del contenido y los ids creados.
+   Misma clave y contenido devuelve lo original; con otro contenido, error.
+6. **Día cerrado** solo se exige a los agentes (`soloDiaAbierto`): la web
    permite editar un día cerrado con su botón «Editar».

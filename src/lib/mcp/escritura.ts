@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { esquemaFecha } from "@/dominio/fechas";
+import { describirFecha, esquemaFecha, esquemaFechaEscritura } from "@/dominio/fechas";
 import {
   borrarActividad,
   borrarAlimento,
@@ -27,9 +27,10 @@ import {
 import { alimentoParaAgente, responder } from "./comun";
 
 const ANADE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+const BORRA = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 const CAMBIA = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
-const fecha = esquemaFecha.describe("AAAA-MM-DD");
+const fecha = esquemaFechaEscritura.describe("AAAA-MM-DD");
 const id = z.string().uuid();
 const nombre = z.string().trim().min(1).max(255);
 const valor = z.number().min(0).max(10_000);
@@ -41,7 +42,7 @@ const clave = z
   .min(8)
   .max(80)
   .optional()
-  .describe("Texto único por operación. Si reintentas, repite la misma clave y no se duplicará.");
+  .describe("Un valor aleatorio nuevo (p. ej. un UUID) para cada registro. Solo si reintentas la misma llamada, repite su clave: no se duplicará.");
 const confirmar = z.boolean().optional().describe("true solo si el usuario ya ha aceptado perder esos registros");
 
 const unidadBD = (m: "gramos" | "unidades") => (m === "unidades" ? ("units" as const) : ("grams" as const));
@@ -97,14 +98,15 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
           })),
         ];
         if (lineas.length === 0) throw new ErrorNegocio("Indica al menos una comida");
-        await exigirDiaAbierto(userId, a.fecha);
-        const r = await registrarComidas(
-          userId,
-          a.fecha,
-          lineas,
-          a.clave_idempotencia && `comidas:${a.clave_idempotencia}`
-        );
-        return r.repetido ? { ya_registrado: true } : { registrado: true, registro_ids: r.ids };
+        const r = await registrarComidas(userId, a.fecha, lineas, {
+          clave: a.clave_idempotencia && `comidas:${a.clave_idempotencia}`,
+          soloDiaAbierto: true,
+        });
+        return {
+          ...(r.repetido ? { ya_registrado: true } : { registrado: true }),
+          ...describirFecha(a.fecha),
+          registro_ids: r.ids,
+        };
       })
   );
 
@@ -132,7 +134,7 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
     {
       description: "Quita del día una comida registrada.",
       inputSchema: { registro_id: id.describe("registro_id de ver_dia") },
-      annotations: CAMBIA,
+      annotations: BORRA,
     },
     (a) =>
       responder(async () => {
@@ -162,7 +164,6 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
         if (a.kcal_manuales != null && (a.actividad_id || a.minutos != null)) {
           throw new ErrorNegocio("Elige una forma: actividad del catálogo con minutos, o kcal manuales");
         }
-        await exigirDiaAbierto(userId, a.fecha);
         const r = await registrarActividad(
           userId,
           a.fecha,
@@ -172,9 +173,13 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
             manualKcal: a.kcal_manuales,
             wahooCorrection: a.kcal_manuales != null && a.correccion_wahoo,
           },
-          a.clave_idempotencia && `actividad:${a.clave_idempotencia}`
+          { clave: a.clave_idempotencia && `actividad:${a.clave_idempotencia}`, soloDiaAbierto: true }
         );
-        return r.repetido ? { ya_registrado: true } : { registrado: true, registro_id: r.id };
+        return {
+          ...(r.repetido ? { ya_registrado: true } : { registrado: true }),
+          ...describirFecha(a.fecha),
+          registro_id: r.ids[0],
+        };
       })
   );
 
@@ -183,7 +188,7 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
     {
       description: "Quita del día una actividad registrada. No toca el catálogo.",
       inputSchema: { registro_id: id.describe("registro_id de ver_dia") },
-      annotations: CAMBIA,
+      annotations: BORRA,
     },
     (a) =>
       responder(async () => {
@@ -213,7 +218,7 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
           waistCm: a.cintura_cm,
           moment: a.momento === "fin" ? "end" : "start",
         });
-        return { registrado: true };
+        return { registrado: true, ...describirFecha(a.fecha) };
       })
   );
 
@@ -227,7 +232,7 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
       (a) =>
         responder(async () => {
           await cerrarDia(userId, a.fecha, cerrar);
-          return { fecha: a.fecha, cerrado: cerrar };
+          return { cerrado: cerrar, ...describirFecha(a.fecha) };
         })
     );
   }
@@ -310,14 +315,14 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
       description:
         "Borra un alimento del catálogo Y todos sus registros en el diario, sin vuelta atrás. Si tiene registros, avisa de cuántos y exige «confirmar».",
       inputSchema: { alimento_id: id, confirmar },
-      annotations: CAMBIA,
+      annotations: BORRA,
     },
     (a) =>
       responder(async () => {
         const uso = await usoDeAlimento(userId, a.alimento_id);
         if (uso.registros > 0 && !a.confirmar) {
           throw new ErrorNegocio(
-            `No se ha borrado nada. «${uso.name}» tiene ${uso.registros} registros en el diario que se borrarían con él. Pregunta al usuario y, si acepta, repite con confirmar: true`
+            `No se ha borrado nada. «${uso.name}» tiene ${uso.registros} registros en el diario${uso.enDiasCerrados ? ` (${uso.enDiasCerrados} en días cerrados)` : ""} que se borrarían con él. Pregunta al usuario y, si acepta, repite con confirmar: true`
           );
         }
         await borrarAlimento(userId, a.alimento_id);
@@ -345,7 +350,7 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
       description:
         "Borra una actividad del catálogo. Sus registros se quedan sin nombre y dejan de sumar gasto: si los tiene, avisa de cuántos y exige «confirmar».",
       inputSchema: { actividad_id: id, confirmar },
-      annotations: CAMBIA,
+      annotations: BORRA,
     },
     (a) =>
       responder(async () => {
@@ -375,7 +380,7 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
         meta_proteina: z.number().int().min(0).max(1000).optional(),
         meta_grasa: z.number().int().min(0).max(1000).optional(),
         meta_hidratos: z.number().int().min(0).max(2000).optional(),
-        factor_neat: z.number().min(1.1).max(1.5).multipleOf(0.1).optional().describe("De 1,1 (sedentario) a 1,5"),
+        factor_neat: z.number().min(1.1).max(1.5).optional().describe("De 1,1 (sedentario) a 1,5"),
       },
       annotations: CAMBIA,
     },
@@ -393,7 +398,7 @@ export function herramientasEscritura(servidor: McpServer, userId: string) {
           proteinGoal: a.meta_proteina,
           fatGoal: a.meta_grasa,
           carbGoal: a.meta_hidratos,
-          neatFactor: a.factor_neat,
+          neatFactor: a.factor_neat && Math.round(a.factor_neat * 10) / 10,
         });
         return { guardado: true };
       })

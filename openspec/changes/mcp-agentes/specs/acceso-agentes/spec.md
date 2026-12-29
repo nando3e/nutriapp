@@ -3,7 +3,8 @@
 ### Requirement: Tokens de acceso por usuario
 Cada usuario SHALL poder crear desde Perfil tokens con nombre y permiso («solo
 lectura» o «lectura y escritura»), ver los que tiene y revocarlos. Un usuario
-MUST NOT ver ni revocar los tokens de otro.
+MUST NOT ver ni revocar los tokens de otro. Los tokens no caducan ni se revocan al
+cambiar la contraseña: valen hasta que el usuario los revoca.
 
 #### Scenario: Crear un token
 - **WHEN** el usuario crea el token «Muse» con lectura y escritura

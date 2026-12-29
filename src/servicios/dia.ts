@@ -1,7 +1,6 @@
 import { db } from "@/db";
 import { profiles, foodLogs, foods, activityLogs, activities, weightLogs, days } from "@/db/schema";
 import { eq, and, lte, desc } from "drizzle-orm";
-import { format } from "date-fns";
 import { mifflinStJeor, ageFromBirthDate } from "@/lib/tmb";
 import { getDayRow } from "@/lib/days-query";
 import { computeAndSaveDaySnapshot } from "@/lib/day-snapshot";
@@ -9,8 +8,6 @@ import { ErrorNegocio } from "./errores";
 
 /** Todo lo que enseña la pantalla de un día. */
 export async function verDia(userId: string, dateStr: string) {
-  const isPastDay = dateStr < format(new Date(), "yyyy-MM-dd");
-
   const [profile] = await db
     .select()
     .from(profiles)
@@ -118,17 +115,12 @@ export async function verDia(userId: string, dateStr: string) {
     }
   }
 
-  let displayKcal = Math.round(totalKcal);
-  let displayExpenditure = Math.round(tmbDaily * neatFactor + totalActivityKcal);
-
-  if (isPastDay && dayRow?.snapshotKcalIn != null && dayRow?.snapshotKcalOut != null) {
-    displayKcal = dayRow.snapshotKcalIn;
-    displayExpenditure = dayRow.snapshotKcalOut;
-  } else if (isPastDay) {
-    await computeAndSaveDaySnapshot(userId, dateStr);
-    displayKcal = Math.round(totalKcal);
-    displayExpenditure = Math.round(tmbDaily * neatFactor + totalActivityKcal);
-  }
+  // Solo un día cerrado enseña sus kcal congeladas; los demás se calculan, igual que en el resumen.
+  const congelado = !!dayRow?.closedAt && dayRow.snapshotKcalIn != null && dayRow.snapshotKcalOut != null;
+  const displayKcal = congelado ? dayRow.snapshotKcalIn! : Math.round(totalKcal);
+  const displayExpenditure = congelado
+    ? dayRow.snapshotKcalOut!
+    : Math.round(tmbDaily * neatFactor + totalActivityKcal);
 
   return {
     isClosed: !!dayRow?.closedAt,
@@ -156,24 +148,11 @@ export async function verDia(userId: string, dateStr: string) {
 export async function cerrarDia(userId: string, date: string, close: boolean) {
   if (close) {
     await computeAndSaveDaySnapshot(userId, date);
-    const existing = await db
-      .select()
-      .from(days)
-      .where(and(eq(days.userId, userId), eq(days.date, date)))
-      .limit(1);
     const now = new Date();
-    if (existing.length > 0) {
-      await db
-        .update(days)
-        .set({ closedAt: now, updatedAt: now })
-        .where(and(eq(days.userId, userId), eq(days.date, date)));
-    } else {
-      await db.insert(days).values({
-        userId,
-        date,
-        closedAt: now,
-      });
-    }
+    await db
+      .insert(days)
+      .values({ userId, date, closedAt: now })
+      .onConflictDoUpdate({ target: [days.userId, days.date], set: { closedAt: now, updatedAt: now } });
   } else {
     await db
       .update(days)
@@ -183,8 +162,13 @@ export async function cerrarDia(userId: string, date: string, close: boolean) {
 }
 
 /** Para los agentes. La web sí deja editar un día cerrado, con su botón «Editar». */
-export async function exigirDiaAbierto(userId: string, date: string) {
-  if ((await getDayRow(userId, date))?.closedAt) {
+export async function exigirDiaAbierto(userId: string, date: string, tx: Pick<typeof db, "select"> = db) {
+  const [dia] = await tx
+    .select({ closedAt: days.closedAt })
+    .from(days)
+    .where(and(eq(days.userId, userId), eq(days.date, date)))
+    .for("share"); // un cierre simultáneo espera a que acabe esta escritura
+  if (dia?.closedAt) {
     throw new ErrorNegocio(`El día ${date} está cerrado: reábrelo con reabrir_dia antes de cambiarlo`, 409);
   }
 }

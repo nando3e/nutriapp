@@ -1,8 +1,10 @@
 /** Lo que se apunta en un día: comidas, actividad y peso. */
+import { createHash } from "node:crypto";
 import { db } from "@/db";
 import { activities, activityLogs, foodLogs, foods, idempotencia, weightLogs } from "@/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { computeAndSaveDaySnapshot } from "@/lib/day-snapshot";
+import { exigirDiaAbierto } from "./dia";
 import { ErrorNegocio } from "./errores";
 
 export const COMIDAS = ["desayuno", "media_manana", "comida", "merienda", "cena", "extra"] as const;
@@ -15,11 +17,52 @@ export type LineaComida = { meal?: Comida } & (
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** false si esa clave ya se usó: la escritura es un reintento. */
-async function reservarClave(tx: Tx, userId: string, clave: string | undefined) {
-  if (!clave) return true;
-  const filas = await tx.insert(idempotencia).values({ userId, clave }).onConflictDoNothing().returning();
-  return filas.length > 0;
+export type OpcionesEscritura = {
+  /** Repetirla con el mismo contenido no vuelve a escribir. */
+  clave?: string;
+  /** Los agentes no pueden escribir en un día cerrado; la web sí. */
+  soloDiaAbierto?: boolean;
+};
+
+/**
+ * Escribe una sola vez por clave. Un reintento devuelve los ids originales aunque
+ * el día se haya cerrado después; la misma clave con otro contenido es un error.
+ */
+async function escribirUnaVez(
+  userId: string,
+  date: string,
+  contenido: unknown,
+  { clave, soloDiaAbierto }: OpcionesEscritura,
+  escribir: (tx: Tx) => Promise<string[]>
+) {
+  const resultado = await db.transaction(async (tx) => {
+    const huella = createHash("sha256").update(JSON.stringify([date, contenido])).digest("hex");
+    const esta = and(eq(idempotencia.userId, userId), eq(idempotencia.clave, clave ?? ""));
+    if (clave) {
+      // Si otra petición con la misma clave está a medias, espera a que termine.
+      const nuevas = await tx
+        .insert(idempotencia)
+        .values({ userId, clave, huella, ids: [] })
+        .onConflictDoNothing()
+        .returning({ clave: idempotencia.clave });
+      if (nuevas.length === 0) {
+        const [previa] = await tx.select().from(idempotencia).where(esta);
+        if (previa.huella !== huella) {
+          throw new ErrorNegocio(
+            "No se ha registrado nada: esa clave_idempotencia ya se usó para otro registro. Usa una nueva",
+            409
+          );
+        }
+        return { repetido: true, ids: previa.ids };
+      }
+    }
+    if (soloDiaAbierto) await exigirDiaAbierto(userId, date, tx);
+    const ids = await escribir(tx);
+    if (clave) await tx.update(idempotencia).set({ ids }).where(esta);
+    return { repetido: false, ids };
+  });
+  await computeAndSaveDaySnapshot(userId, date);
+  return resultado;
 }
 
 function comprobarCantidad(
@@ -34,9 +77,13 @@ function comprobarCantidad(
 }
 
 /** Registra todas las líneas o ninguna. `repetido` si la clave ya se había usado. */
-export async function registrarComidas(userId: string, date: string, lineas: LineaComida[], clave?: string) {
-  const resultado = await db.transaction(async (tx) => {
-    if (!(await reservarClave(tx, userId, clave))) return { repetido: true, ids: [] as string[] };
+export async function registrarComidas(
+  userId: string,
+  date: string,
+  lineas: LineaComida[],
+  opciones: OpcionesEscritura = {}
+) {
+  return escribirUnaVez(userId, date, lineas, opciones, async (tx) => {
     const idsAlimento = lineas.flatMap((l) => ("foodId" in l ? [l.foodId] : []));
     const propios = idsAlimento.length
       ? await tx.select().from(foods).where(and(eq(foods.userId, userId), inArray(foods.id, idsAlimento)))
@@ -61,10 +108,8 @@ export async function registrarComidas(userId: string, date: string, lineas: Lin
       return { ...comun, foodId: l.foodId, quantityGrams: l.quantityGrams ?? null, quantityUnits: l.quantityUnits ?? null };
     });
     const filas = await tx.insert(foodLogs).values(valores).returning({ id: foodLogs.id });
-    return { repetido: false, ids: filas.map((f) => f.id) };
+    return filas.map((f) => f.id);
   });
-  await computeAndSaveDaySnapshot(userId, date);
-  return resultado;
 }
 
 export async function fechaDeComida(userId: string, id: string) {
@@ -113,13 +158,17 @@ export type DatosActividad = {
   wahooCorrection?: boolean;
 };
 
-export async function registrarActividad(userId: string, date: string, datos: DatosActividad, clave?: string) {
+export async function registrarActividad(
+  userId: string,
+  date: string,
+  datos: DatosActividad,
+  opciones: OpcionesEscritura = {}
+) {
   const { activityId, durationMinutes, manualKcal } = datos;
   if (manualKcal == null && (activityId == null || durationMinutes == null)) {
     throw new ErrorNegocio("Indica la actividad con sus minutos, o las kcal manuales");
   }
-  const resultado = await db.transaction(async (tx) => {
-    if (!(await reservarClave(tx, userId, clave))) return { repetido: true, id: null };
+  return escribirUnaVez(userId, date, datos, opciones, async (tx) => {
     if (activityId) {
       const [propia] = await tx
         .select({ id: activities.id })
@@ -138,10 +187,8 @@ export async function registrarActividad(userId: string, date: string, datos: Da
         wahooCorrection: datos.wahooCorrection ?? false,
       })
       .returning({ id: activityLogs.id });
-    return { repetido: false, id: fila.id };
+    return [fila.id];
   });
-  await computeAndSaveDaySnapshot(userId, date);
-  return resultado;
 }
 
 export async function fechaDeActividad(userId: string, id: string) {
@@ -167,17 +214,21 @@ export async function registrarPeso(
   date: string,
   datos: { weightKg: number; waistCm?: number | null; moment?: "start" | "end" }
 ) {
-  const [existente] = await db
-    .select({ id: weightLogs.id })
-    .from(weightLogs)
-    .where(and(eq(weightLogs.userId, userId), eq(weightLogs.date, date)))
-    .limit(1);
   const valores = {
     weightKg: datos.weightKg,
     waistCm: datos.waistCm ?? undefined,
     moment: datos.moment ?? ("start" as const),
   };
-  if (existente) await db.update(weightLogs).set(valores).where(eq(weightLogs.id, existente.id));
-  else await db.insert(weightLogs).values({ userId, date, ...valores });
+  await db.transaction(async (tx) => {
+    // Sin esto, dos peticiones a la vez dejarían dos pesos el mismo día.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`peso:${userId}:${date}`}, 0))`);
+    const [existente] = await tx
+      .select({ id: weightLogs.id })
+      .from(weightLogs)
+      .where(and(eq(weightLogs.userId, userId), eq(weightLogs.date, date)))
+      .limit(1);
+    if (existente) await tx.update(weightLogs).set(valores).where(eq(weightLogs.id, existente.id));
+    else await tx.insert(weightLogs).values({ userId, date, ...valores });
+  });
   await computeAndSaveDaySnapshot(userId, date);
 }

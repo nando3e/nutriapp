@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import postgres from "postgres";
 
 export const URL_PRUEBAS = process.env.TEST_DATABASE_URL;
+if (process.env.CI && !URL_PRUEBAS) throw new Error("Falta TEST_DATABASE_URL: en CI no se omiten");
 export const omitir = URL_PRUEBAS ? false : "sin TEST_DATABASE_URL";
 // Antes de que nadie importe @/db. Sin BD de pruebas, nunca la de verdad.
 process.env.DATABASE_URL = URL_PRUEBAS ?? "postgresql://nadie@127.0.0.1:1/nada";

@@ -1,6 +1,7 @@
 import {
   pgTable,
   char,
+  jsonb,
   text,
   timestamp,
   uuid,
@@ -176,6 +177,8 @@ export const idempotencia = pgTable("idempotencia", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   clave: varchar("clave", { length: 100 }).notNull(),
+  huella: char("huella", { length: 64 }).notNull(),
+  ids: jsonb("ids").$type<string[]>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.userId, t.clave] }),

@@ -1,6 +1,6 @@
 /** Alimentos y actividades de cada usuario. */
 import { db } from "@/db";
-import { activities, activityLogs, foodLogs, foods } from "@/db/schema";
+import { activities, activityLogs, days, foodLogs, foods } from "@/db/schema";
 import { and, asc, count, eq } from "drizzle-orm";
 import { ErrorNegocio } from "./errores";
 
@@ -37,8 +37,12 @@ export async function editarAlimento(userId: string, id: string, cambios: Partia
 export async function usoDeAlimento(userId: string, id: string) {
   const [a] = await db.select({ name: foods.name }).from(foods).where(and(eq(foods.id, id), eq(foods.userId, userId)));
   if (!a) throw new ErrorNegocio("Alimento no encontrado", 404);
-  const [{ n }] = await db.select({ n: count() }).from(foodLogs).where(eq(foodLogs.foodId, id));
-  return { name: a.name, registros: n };
+  const [{ n, cerrados }] = await db
+    .select({ n: count(), cerrados: count(days.closedAt) })
+    .from(foodLogs)
+    .leftJoin(days, and(eq(days.userId, foodLogs.userId), eq(days.date, foodLogs.dayDate)))
+    .where(eq(foodLogs.foodId, id));
+  return { name: a.name, registros: n, enDiasCerrados: cerrados };
 }
 
 /** Borra también sus registros del diario (cascada en BD). */

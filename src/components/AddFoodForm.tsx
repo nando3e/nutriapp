@@ -341,7 +341,7 @@ export function AddFoodForm({ dateStr }: { dateStr: string; userId: string }) {
               <button
                 type="button"
                 onClick={handleAddFromList}
-                disabled={loading}
+                disabled={loading || quantity <= 0}
                 className="px-5 py-2.5 rounded-full bg-emerald-500/90 text-white font-medium text-sm hover:bg-emerald-400 disabled:opacity-50"
               >
                 Añadir

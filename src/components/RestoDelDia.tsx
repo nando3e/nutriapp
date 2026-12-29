@@ -85,7 +85,7 @@ export function RestoDelDia({
   const bigStep = isUnits ? 1 : 100;
 
   const addToDraft = () => {
-    if (!selected) return;
+    if (!selected || quantity <= 0) return;
     setDraft((prev) => [
       ...prev,
       {

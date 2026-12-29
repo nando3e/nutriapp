@@ -14,9 +14,12 @@ CREATE TABLE IF NOT EXISTS "agente_tokens" (
 CREATE INDEX IF NOT EXISTS "agente_tokens_user_idx" ON "agente_tokens" ("user_id");
 
 -- Claves de idempotencia: un reintento del agente no duplica registros.
+-- "huella" ata la clave a su contenido; "ids" son los registros que creó.
 CREATE TABLE IF NOT EXISTS "idempotencia" (
   "user_id" uuid NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
   "clave" varchar(100) NOT NULL,
+  "huella" char(64) NOT NULL,
+  "ids" jsonb NOT NULL,
   "created_at" timestamp with time zone NOT NULL DEFAULT now(),
   PRIMARY KEY ("user_id", "clave")
 );

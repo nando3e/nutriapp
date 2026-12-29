@@ -20,7 +20,7 @@
 
 ## 4. Cierre
 
-- [ ] 4.1 Revisor y correcciones
+- [x] 4.1 Revisor y correcciones: clave atada al contenido, escrituras en paralelo, fechas, días cerrados; tests
 - [ ] 4.2 Prueba real de Fernando con Muse: registrar, ver y borrar
 
-Siguiente: task 4.1 — construido y probado en local (web y MCP); falta el revisor, desplegar (1.4) y probar con Muse (4.2).
+Siguiente: task 1.4 — revisado y corregido en local; falta permiso de Fernando para subir y desplegar, y después probar con Muse (4.2).

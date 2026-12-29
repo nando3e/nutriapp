@@ -23,7 +23,8 @@ Un token de solo lectura SHALL ver y poder usar solo las herramientas de lectura
 
 ### Requirement: Mismos números que la web
 Las herramientas SHALL usar la misma lógica que la web, de modo que un día o un
-rango dé las mismas cifras en ambos sitios.
+rango dé las mismas cifras en ambos sitios. Un día cerrado SHALL enseñar sus kcal
+congeladas y uno abierto SHALL calcularse al momento, en el día y en el resumen.
 
 #### Scenario: Ver el día
 - **WHEN** el agente llama a `ver_dia` con una fecha
@@ -53,7 +54,9 @@ usuario, tanto en la web como en el MCP.
 
 ### Requirement: Día cerrado
 Las herramientas MUST NOT modificar los registros de un día cerrado; SHALL
-indicar que hay que reabrirlo antes.
+indicar que hay que reabrirlo antes. La única excepción es borrar un alimento con
+`confirmar`: quita sus registros también de los días cerrados, que conservan sus
+kcal congeladas.
 
 #### Scenario: Registrar en un día cerrado
 - **WHEN** el agente registra una comida en un día cerrado
@@ -61,7 +64,7 @@ indicar que hay que reabrirlo antes.
 
 ### Requirement: Borrado de alimento con historial
 `borrar_alimento` SHALL exigir `confirmar` cuando el alimento tenga registros,
-diciendo cuántos se borrarían con él.
+diciendo cuántos se borrarían con él y cuántos están en días cerrados.
 
 #### Scenario: Alimento con registros
 - **WHEN** se pide borrar un alimento con 12 registros sin `confirmar`
@@ -73,7 +76,12 @@ idempotencia por usuario; repetirla MUST NOT duplicar el registro.
 
 #### Scenario: Reintento
 - **WHEN** el agente repite `registrar_comidas` con la misma clave
-- **THEN** la respuesta dice que ya estaba registrado y el día no cambia
+- **THEN** la respuesta dice que ya estaba registrado, con los ids originales, y
+  el día no cambia, aunque se haya cerrado entre medias
+
+#### Scenario: Misma clave con otro contenido
+- **WHEN** el agente usa una clave ya gastada para registrar otra cosa
+- **THEN** recibe un error que lo explica y no se escribe nada
 
 ### Requirement: Confirmación en el chat del agente
 Las instrucciones del MCP SHALL pedir al agente que enseñe al usuario lo que va a
@@ -82,3 +90,21 @@ registrar, cambiar o borrar y espere su confirmación.
 #### Scenario: Instrucciones al conectar
 - **WHEN** un cliente inicializa la conexión
 - **THEN** recibe unas instrucciones que incluyen esa norma
+
+### Requirement: Fechas a prueba de despistes
+Al escribir en un día, la respuesta SHALL incluir la fecha en letra y un aviso si
+queda a más de 60 días de hoy. SHALL rechazar fechas a más de un año vista.
+
+#### Scenario: Año equivocado
+- **WHEN** el agente registra una comida con la fecha de hace un año
+- **THEN** la respuesta avisa de la distancia y pide comprobar el año
+
+### Requirement: Límites de las demás herramientas
+`registrar_peso` SHALL dejar un solo peso por día y conservar la cintura si no se
+envía. `borrar_actividad` SHALL exigir `confirmar` si tiene registros.
+`cambiar_cantidad_comida` SHALL rechazar comidas manuales. `ver_resumen` SHALL
+admitir hasta 366 días.
+
+#### Scenario: Pesos simultáneos
+- **WHEN** llegan varios `registrar_peso` a la vez para el mismo día
+- **THEN** todos responden bien y queda un solo peso
