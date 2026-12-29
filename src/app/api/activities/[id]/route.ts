@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
-import { db } from "@/db";
-import { activities } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { borrarActividad } from "@/servicios/catalogo";
 
 export async function DELETE(
   _req: Request,
@@ -14,8 +12,6 @@ export async function DELETE(
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
   const { id } = await params;
-  await db
-    .delete(activities)
-    .where(and(eq(activities.id, id), eq(activities.userId, session.user.id)));
+  await borrarActividad(session.user.id, id);
   return NextResponse.json({ ok: true });
 }

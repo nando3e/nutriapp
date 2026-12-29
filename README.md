@@ -116,6 +116,26 @@ docker push tuusuario/nutriapp:latest
 - **Actividades:** Por usuario; MET; gasto = MET × peso × (minutos/60); opción de calorías manuales con corrección Wahoo −20%.
 - **Perfil:** Metas (calorías, proteína, grasas, hidratos), datos para TMB (sexo, fecha nacimiento, altura), peso y fecha objetivo.
 
+## Conectar un agente (MCP)
+
+La app incluye un servidor MCP en `https://<tu dominio>/api/mcp` (Streamable HTTP) con el que un agente
+(Muse, Claude…) puede hacer lo mismo que el usuario desde la web.
+
+1. En **Perfil → Acceso para agentes**, crea un token con nombre y permiso. Solo se muestra una vez.
+2. En el agente, añade un conector MCP con esa URL y autenticación **Bearer / API key**. Pega el token donde
+   el agente pida la clave, nunca en el chat.
+3. El agente descubre las herramientas solo. Para cortarle el acceso, revoca el token.
+
+Un token no da acceso a la administración de usuarios, las contraseñas ni las claves de API. El MCP pide al
+agente que confirme contigo antes de escribir, pero no puede obligarle: si no te fías, usa «Solo lectura».
+
+Las herramientas están en `src/lib/mcp/` y comparten la lógica con la web a través de `src/servicios/`.
+
+### Tests de integración
+
+`npm test` los omite si falta `TEST_DATABASE_URL`. Debe apuntar a una base desechable con «prueba» en el
+nombre: **se borra entera** en cada ejecución.
+
 ## Documentación adicional
 
 - Esquema de BD: `src/db/schema.ts` y `drizzle/0000_initial.sql`.

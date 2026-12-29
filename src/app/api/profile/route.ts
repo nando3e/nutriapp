@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
-import { db } from "@/db";
-import { profiles } from "@/db/schema";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { verPerfil } from "@/servicios/perfil";
+import { respuestaError } from "@/lib/respuesta-error";
+import { editarPerfil, verPerfil } from "@/servicios/perfil";
 
 const updateSchema = z.object({
   name: z.string().optional().nullable(),
@@ -37,32 +35,9 @@ export async function PATCH(req: Request) {
   try {
     const body = await req.json();
     const data = updateSchema.parse(body);
-    const [existing] = await db
-      .select()
-      .from(profiles)
-      .where(eq(profiles.userId, session.user.id))
-      .limit(1);
-    const updatePayload: Record<string, unknown> = { updatedAt: new Date() };
-    for (const [k, v] of Object.entries(data)) {
-      if (v !== undefined) updatePayload[k] = v === "" ? null : v;
-    }
-    if (existing) {
-      await db
-        .update(profiles)
-        .set(updatePayload as typeof profiles.$inferInsert)
-        .where(eq(profiles.id, existing.id));
-    } else {
-      const insertData: Record<string, unknown> = { userId: session.user.id };
-      for (const [k, v] of Object.entries(data)) {
-        if (v !== undefined && v !== "") insertData[k] = v;
-      }
-      await db.insert(profiles).values(insertData as typeof profiles.$inferInsert);
-    }
+    await editarPerfil(session.user.id, data);
     return NextResponse.json({ ok: true });
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: e.errors[0]?.message }, { status: 400 });
-    }
-    return NextResponse.json({ error: "Error" }, { status: 500 });
+    return respuestaError(e);
   }
 }
